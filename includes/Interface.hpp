@@ -22,6 +22,6 @@ struct HttpRequest
     // int error_code;
 };
 
-std::string handleRequest(const HttpRequest &request);
+std::string buildHttpResponse(const HttpRequest &request);
 
 #endif
