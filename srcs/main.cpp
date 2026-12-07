@@ -9,6 +9,8 @@
 // send back response
 int main(int ac, char **av)
 {
+    (void)ac;
+    (void)av;
     // create and run server
     // Server server(8080);
     // server.run();
