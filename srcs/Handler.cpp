@@ -3,5 +3,5 @@
 std::string buildHttpResponse(const HttpRequest &request)
 {
 
-    return "";
+    return "200 OK";
 }
