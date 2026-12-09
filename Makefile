@@ -1,4 +1,4 @@
-SRCS = ./srcs/main.cpp ./srcs/Server.cpp ./srcs/Handler.cpp
+SRCS = ./srcs/Server.cpp ./srcs/Handler.cpp #./srcs/main.cpp 
 INCLUDES = ./includes/Handler.hpp ./includes/Interface.hpp ./includes/Server.hpp
 CC = c++
 CFLAGS = -Wall -Werror -Wextra -std=c++98 -g
