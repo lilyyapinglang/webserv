@@ -1,0 +1,18 @@
+
+Category	Extensions	MIME Type
+Web Core	.html, .htm	text/html
+	.css	text/css
+	.js	application/javascript (or text/javascript)
+Text & Data	.txt	text/plain
+	.json	application/json
+	.xml	application/xml
+	.csv	text/csv
+Images	.png	image/png
+	.jpg, .jpeg	image/jpeg
+	.gif	image/gif
+	.svg	image/svg+xml
+	.ico	image/x-icon (prevents annoying browser console errors)
+	.webp	image/webp
+Media & Docs	.pdf	application/pdf
+	.mp4	video/mp4
+	.mp3	audio/mpeg
