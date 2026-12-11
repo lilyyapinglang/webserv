@@ -4,6 +4,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cstdio>
 
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
@@ -228,6 +229,45 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
         resp->headers["Content-Length"] = std::to_string(len);
     }
 
+    else if (request.method == "POST")
+    {
+        // check file size, check content-length ?
+        // save file to disk with filename
+        std::string filename = "example.txt";
+        std::string save_path = "./var/www/upload_storage";
+        // Create an ofstream object
+        std::ofstream file;
+        // Open the file in output mode
+        // myfile.open("/Library/Application/randomfilename/example.txt");
+        file.open(save_path + "/" + filename);
+        file << request.body;
+        file.close();
+        resp->status_code = 200;
+        resp->response_msg = "OK";
+    }
+    else if (request.method == "DELETE")
+    {
+        std::string filename = "example.txt";
+        std::string save_path = "./var/www/upload_storage";
+        std::string total_path = save_path + "/" + filename;
+        // Remove the file named "myfile.txt"
+        int status = std::remove(total_path.c_str());
+
+        // Check if the file has been successfully removed
+        if (status != 0)
+        {
+            perror("Error deleting file");
+        }
+        else
+        {
+            std::cout << "File successfully deleted" << std::endl;
+            resp->status_code = 204;
+            resp->response_msg = "No Content";
+        }
+
+        return 0;
+    }
+
     return resp;
 }
 
@@ -279,16 +319,73 @@ void init_mime_map()
             {".mp3", "audio/mpeg"}};
 }
 
+std::string read_file2str(std::string filePath)
+{
+    // Open the file using ifstream
+    std::ifstream file(filePath);
+
+    // confirm file opening
+    if (!file.is_open())
+    {
+        // print error message and return
+        std::cerr << "Failed to open file: " << filePath << std::endl;
+
+        return "";
+    }
+
+    // Read the file line by line into a string
+    std::string line;
+    while (getline(file, line))
+    {
+        std::cout << line << std::endl;
+    }
+
+    // Close the file
+    file.close();
+    return line;
+}
+
 int main()
 {
     HttpResponse *resp_p;
     std::string resp_str;
-    HttpRequest req1 = {"GET", "/index2.html", "HTTP/1.1"};
+    HttpRequest req1 = {"GET", "/index.html", "HTTP/1.1"};
+    HttpRequest req2 = {"GET", "/index2.html", "HTTP/1.1"};
+    /*
+    POST /upload?filename=report.pdf HTTP/1.1
+    Host: example.com
+    Content-Type: application/pdf
+    Content-Length: 2048
 
-    req1.headers["host"] = "./var/www";
-    // HttpRequest req2 = {"POST", "/create", "HTTP/1.1"};
-    // HttpRequest req3 ={"DELETE","/delete", "HTTP/1.1"};
-    resp_p = getHttpResponse(req1);
+    <raw binary bytes of report.pdf>
+
+    or
+    POST /upload HTTP/1.1
+    Host: api.example.com
+    Content-Type: multipart/form-data; boundary=----FormBoundary
+
+    ------FormBoundary
+    Content-Disposition: form-data; name="file"; filename="photo.jpg"
+    Content-Type: image/jpeg
+
+    [binary image data]
+    ------FormBoundary--
+    */
+    HttpRequest req3 = {"POST", "/upload?filename=example.txt", "HTTP/1.1"};
+    /*
+    DELETE /file.html HTTP/1.1
+    Host: example.com
+    */
+    HttpRequest req4 = {"DELETE", "/delete?filename=example.txt", "HTTP/1.1"};
+
+    req4.headers["host"] = "./var/www";
+    // let's assume req only have raw bytes
+
+    req4.headers["Content-Type"] = "text/plain";
+    req4.body = read_file2str("./srcs/example.txt");
+    req4.headers["Content-Length"] = req4.body.length();
+
+    resp_p = getHttpResponse(req4);
     resp_str = resp2String(resp_p);
     std::cout << resp_str << std::endl;
     delete (resp_p);
