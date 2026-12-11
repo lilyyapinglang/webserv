@@ -1,0 +1,33 @@
+ server {
+    listen 80;  # listen on port 80
+    server_name example.com www.example.com;  # server name
+    
+    client_max_body_size 128m; # maximum allowed size for client request bodies
+    error_page  404  /404.html;  #defult error page
+
+    # default location
+    location / {
+    # root directory
+    root /var/www/html;  
+    # index file
+    index index.html index.htm;   
+    try_files $uri $uri/ =404;  # Serve 404 if file not found  
+    #allowed methods 
+     limit_except GET POST DELETE {
+        deny all;
+    }  
+    autoindex on;
+    }   
+
+    location = /404.html {
+        root  /var/www;
+    }   
+     location /images/ {
+         root /var/www/html;  # Optional: serve images from a specific directory
+     }  
+     location /upload{
+         root  /var/www;
+         limit_except POST DELETE {
+    }
+ }
+}
