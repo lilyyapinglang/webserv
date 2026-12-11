@@ -3,6 +3,9 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
+
+#define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
 std::map<std::string, std::string> file_ext2mime =
     {
@@ -78,6 +81,95 @@ std::string getMIMEtypes(std::string file_path)
     }
 }
 
+// Source - https://stackoverflow.com/a/890229
+// Posted by Eric Scrivner, modified by community. See post 'Timeline' for change history
+// Retrieved 2026-12-11, License - CC BY-SA 3.0
+
+std::vector<std::string> explode(const std::string &str, const char &ch)
+{
+    std::string next;
+    std::vector<std::string> result;
+
+    // For each character in the string
+    for (std::string::const_iterator it = str.begin(); it != str.end(); it++)
+    {
+        // If we've hit the terminal character
+        if (*it == ch)
+        {
+            // If we have some characters accumulated
+            if (!next.empty())
+            {
+                // Add them to the result vector
+                result.push_back(next);
+                next.clear();
+            }
+        }
+        else
+        {
+            // Accumulate the next character into the sequence
+            next += *it;
+        }
+    }
+    if (!next.empty())
+        result.push_back(next);
+    return result;
+}
+
+// Function to split a string into tokens based on a
+// delimiter
+void splitString(std::string &input, char delimiter,
+                 std::string arr[], int &index)
+{
+    // Creating an input string stream from the input string
+    std::istringstream stream(input);
+
+    // Temporary string to store each token
+    std::string token;
+
+    // Read tokens from the string stream separated by the
+    // delimiter
+    while (getline(stream, token, delimiter))
+    {
+        // Add the token to the array
+        arr[index++] = token;
+    }
+}
+
+std::string get_error_path(std::string config_filepath)
+{
+    // read config file
+    std::ifstream file(config_filepath);
+    // parse until error page line
+    std::string line;
+    std::string stub = "error_page";
+    std::vector<std::string> result;
+
+    std::cout << "config filepath is :" << config_filepath << std::endl;
+    if (file.is_open())
+    {
+        while (getline(file, line))
+        {
+            size_t pos = 0;
+            if ((pos = line.find(stub)) != std::string::npos)
+            {
+                // ignore parts after ;
+                //  std::cout << line << std::endl;
+                result = explode(line, ' ');
+                std::cout << result[2] << std::endl;
+                // return result[2];
+                break;
+            }
+        }
+        // close once all lines are read
+
+        file.close();
+    }
+    else
+    {
+        std::cout << "Unable to open file !" << std::endl;
+    }
+    return "/default_error_404.html";
+}
 /*
 get example asks for the resource at example.com/contact
 
@@ -106,23 +198,15 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
         {
             resp->status_code = 200;
             resp->response_msg = "OK";
-            // body
-            std::string text;
-            char ch;
-            int len = 0;
-            // remove "\r\n"
-            while (file.get(ch))
-            {
-                text += ch;
-                len++;
-            }
-            resp->body = text;
-            resp->headers["Content-Length"] = std::to_string(len);
         }
         else
         {
             resp->status_code = 404;
             resp->response_msg = "Not Found";
+            // search for error page in server_config
+            std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
+            file_path = host + default_error_path;
+            std::cout << "error file path is " << file_path << std::endl;
         }
         resp->version = request.version;
         resp->headers["Date"] = currentDateTime();
@@ -130,7 +214,18 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
         // Last-Modified: Thu, 17 Oct 2019 07:18:26 GMT ?
         //  Content-Length: 1234? or Transfer-Encoding: chunked , never both
         //  Connection ?
-        //  body?
+        // body
+        std::string text;
+        char ch;
+        int len = 0;
+        std::ifstream file_body(file_path);
+        while (file_body.get(ch))
+        {
+            text += ch;
+            len++;
+        }
+        resp->body = text;
+        resp->headers["Content-Length"] = std::to_string(len);
     }
 
     return resp;
@@ -188,9 +283,9 @@ int main()
 {
     HttpResponse *resp_p;
     std::string resp_str;
-    HttpRequest req1 = {"GET", "/index.html", "HTTP/1.1"};
+    HttpRequest req1 = {"GET", "/index2.html", "HTTP/1.1"};
 
-    req1.headers["host"] = "./www";
+    req1.headers["host"] = "./var/www";
     // HttpRequest req2 = {"POST", "/create", "HTTP/1.1"};
     // HttpRequest req3 ={"DELETE","/delete", "HTTP/1.1"};
     resp_p = getHttpResponse(req1);

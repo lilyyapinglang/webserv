@@ -3,8 +3,9 @@
     server_name example.com www.example.com;  # server name
     
     client_max_body_size 128m; # maximum allowed size for client request bodies
-    error_page  404  /404.html;  #defult error page
+    error_page  404  default_error_404.html;  #defult error page
 
+    # configuration for processing URIs starting with '/'
     # default location
     location / {
     # root directory
@@ -22,12 +23,13 @@
     location = /404.html {
         root  /var/www;
     }   
-     location /images/ {
-         root /var/www/html;  # Optional: serve images from a specific directory
-     }  
-     location /upload{
-         root  /var/www;
-         limit_except POST DELETE {
+    # configuration for processing URIs starting with '/images'
+    location /images/ {
+        root /var/www/html;  # Optional: serve images from a specific directory
+    }  
+    location /upload{
+        root  /var/www;
+        limit_except POST DELETE {
     }
  }
 }
