@@ -24,12 +24,13 @@ struct locationConfig
 
 struct serverConfig
 {
-    int listen;
-    std::vector<std::string> servername;
-    std::string root;
-    std::vector<std::string> index;
-    int client_max_body_size;
-    std::map<int, std::string> error_page;
+    // int listen;
+    // std::vector<std::string> servername;
+    // std::string root;
+    // std::vector<std::string> index;
+    // int client_max_body_size;
+    // std::map<int, std::string> error_page;
+    std::unordered_map<std::string, std::vector<std::string>> *data;
     std::vector<locationConfig> *locations;
 };
 
