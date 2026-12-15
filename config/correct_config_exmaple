@@ -1,6 +1,7 @@
 server
 {
- listen 127.0.0.1:8080;
+    listen 127.0.0.1:8080; #  listen 既可能是 127.0.0.1:8080 也可能是纯端口 8081，单个 int 无法保存 IP 地址，应在解析时拆分为 host 和 port。
+
     server_name localhost example.com;
 
     root ./www;
@@ -27,8 +28,8 @@ server
 
     #http redirection
     location /old_page 
-{
-        return 301 /new_page;
+    {
+        redirect 301 /new_page;
     }
 
     #CGI execution route

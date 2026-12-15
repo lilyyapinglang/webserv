@@ -5,33 +5,60 @@
 #include <vector>
 #include <map>
 #include <set>
+
 enum HttpMethods
 {
     GET,
     POST,
     DELETE,
-    PUT
+    PUT,
+    UNKNOWN
 };
+
+std::set<std::string> directives_allowed = {
+    "root",
+    "index",
+    "autoindex",
+    "client_max_body_size",
+    "allow_methods",
+    "upload_store",
+    "cgi_pass",
+    "redirect",
+    "error_page",
+    "listen",
+    "server_name"};
 
 struct locationConfig
 {
     std::string route;
     std::string root;
+    std::string index;
     bool autoindex;
+    size_t client_max_body_size; // size_t vs it ?
     std::set<HttpMethods> allow_methods;
-    std::string upload_store;
+    std::string upload_store;                    // 指定上传文件的保存目录，通常配合 location /uploads 使用）
+    std::map<std::string, std::string> cgi_pass; // （指定 /cgi-bin 或特定后缀文件的解释器路径）
+    std::pair<int, std::string> redirect;        // （将某个旧 URL 路径重定向到新路径，如 301）
+    std::map<int, std::string> error_page;
+
+    locationConfig() : autoindex(false), client_max_body_size(0), redirect(0, "") {}
 };
 
 struct serverConfig
 {
-    // int listen;
-    // std::vector<std::string> servername;
-    // std::string root;
-    // std::vector<std::string> index;
-    // int client_max_body_size;
-    // std::map<int, std::string> error_page;
-    std::unordered_map<std::string, std::vector<std::string>> *data;
-    std::vector<locationConfig> *locations;
+    // int listen; // ip:port
+    std::string host;
+    int port;                             // uint16_t vs int?
+    std::vector<std::string> server_name; // domain name
+    std::string root;
+    std::vector<std::string> index;
+    size_t client_max_body_size; // size_t vs it ?
+    std::map<int, std::string> error_page;
+    std::vector<locationConfig> locations;
+    bool autoindex = false;
+
+    // provide a default constructor
+    serverConfig() : host("0.0.0.0"), port(80), autoindex(false), client_max_body_size(1024 * 1024) {}
 };
 
 #endif
