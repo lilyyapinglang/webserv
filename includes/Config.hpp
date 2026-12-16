@@ -61,4 +61,20 @@ struct serverConfig
     serverConfig() : host("0.0.0.0"), port(80), autoindex(false), client_max_body_size(1024 * 1024) {}
 };
 
+struct cgiConfig
+{
+    std::string REQUEST_METHOD;
+    std::string SCRIPT_NAME;
+    std::string QUERY_STRING;
+    std::string SERVER_PROTOCOL;
+    std::string HTTP_HOST;
+    std::string CONTENT_TYPE;
+    std::string CONTENT_LENGTH;
+    std::string SCRIPT_FILENAME;
+    std::string SERVER_NAME;
+    std::string PATH_INFO;
+
+    // others
+};
+
 #endif

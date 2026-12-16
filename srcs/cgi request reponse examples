@@ -1,0 +1,79 @@
+
+1. GET Request Example
+
+Client → Web Server (HTTP)
+
+GET /cgi-bin/greet.cgi?name=Ada&lang=en HTTP/1.1
+Host: example.com
+User-Agent: curl/8.0
+Accept: text/html
+
+Web Server → CGI Script (Environment)
+
+REQUEST_METHOD=GET
+SCRIPT_NAME=/cgi-bin/greet.cgi
+QUERY_STRING=name=Ada&lang=en
+SERVER_PROTOCOL=HTTP/1.1
+HTTP_HOST=example.com
+
+
+CGI Script → Web Server (stdout)
+Content-Type: text/html; charset=utf-8
+
+<html><body><h1>Hello, Ada!</h1></body></html>
+
+
+Web Server → Client (HTTP)
+
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 19:11:00 GMT
+Server: Apache
+Content-Type: text/html; charset=utf-8
+Content-Length: 43
+
+<html><body><h1>Hello, Ada!</h1></body></html>
+
+
+
+2. POST Request Example
+
+Client → Web Server (HTTP)
+
+POST /cgi-bin/submit.cgi HTTP/1.1
+Host: example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 27
+
+name=Ada&topic=cgi+protocol
+
+
+Web Server → CGI Script (Environment + stdin)
+
+REQUEST_METHOD=POST
+CONTENT_TYPE=application/x-www-form-urlencoded
+CONTENT_LENGTH=27
+
+stdin: name=Ada&topic=cgi+protocol
+
+CGI Script → Web Server (stdout, JSON response)
+
+Content-Type: application/json
+Status: 201 Created
+
+{"status":"saved","name":"Ada"}
+
+
+
+3. Redirect Response Example
+
+CGI Script → Web Server (stdout)
+Status: 302 Found
+Location: /thanks.html
+
+
+
+uick Rules to Remember
+
+• Blank line is mandatory: CGI headers and body are separated by an empty line (\r\n\r\n or \n\n).
+• Server adds framing: Scripts usually emit CGI headers like Content-Type or Status, while the web server supplies transport headers like Date and HTTP/1.1 200 OK.
+• For ready-to-run shell examples that dump CGI environment variables, see the GitHub Gist CGI shell scripts samples.
