@@ -47,5 +47,5 @@ server{
     listen 8081;
     server_name test.local;
     root ./www/site2;
-    index hime.html;
+    index home.html;
 }

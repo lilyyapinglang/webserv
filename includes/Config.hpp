@@ -32,7 +32,7 @@ struct locationConfig
 {
     std::string route;
     std::string root;
-    std::string index;
+    std::vector<std::string> index;
     bool autoindex;
     size_t client_max_body_size; // size_t vs it ?
     std::set<HttpMethods> allow_methods;

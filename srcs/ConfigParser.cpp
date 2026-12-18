@@ -36,7 +36,7 @@ int ft_ispath(std::string str)
     return 1;
 }
 
-int try_to_add_directive(serverConfig curr_server, std::string directive, std::vector<std::string> values)
+int try_to_add_server_directive(serverConfig curr_server, std::string directive, std::vector<std::string> values)
 {
     /*
     Port only: listen 80; (Listens on all IPv4 interfaces on port 80; default is *:80).
@@ -76,6 +76,34 @@ int try_to_add_directive(serverConfig curr_server, std::string directive, std::v
         curr_server.error_page[atoi(values[0].c_str())] = values[1];
     else if (directive == "error_page")
         curr_server.autoindex = ("on") ? true : false;
+    else
+        return -1;
+    return 0;
+}
+
+int try_to_add_location_directive(locationConfig curr_location, std::string directive, std::vector<std::string> values)
+{
+    if (directive == "root")
+        curr_location.root = values[0];
+    else if (directive == "index")
+        curr_location.index = values;
+    else if (directive == "client_max_body_size")
+    {
+        std::stringstream stream(values[0]);
+        stream >> curr_location.client_max_body_size;
+    }
+    else if (directive == "error_page")
+        curr_location.error_page[atoi(values[0].c_str())] = values[1];
+    else if (directive == "error_page")
+        curr_location.autoindex = ("on") ? true : false;
+    else if (directive == "allowed_methods")
+        curr_location.allow_methods = values[0], split(' ');
+    else if (directive == "upload_store")
+        curr_location.upload_store = values[0];
+    else if (directive == "cgi_pass")
+        curr_location.cgi_pass = values[0];
+    else if (directive == "redirect")
+        curr_location.redirect[atoi(values[0].c_str())] = values[1];
     else
         return -1;
     return 0;
@@ -261,7 +289,7 @@ int main(int ac, char **av)
                     // single_server_config.data = data;
                     std::cout << "Server directive collected : " << new_directive << ": " << value << std::endl;
                 }
-                if (try_to_add_directive(current_server_config, new_directive, values) == -1)
+                if (try_to_add_server_directive(current_server_config, new_directive, values) == -1)
                     return -1;
                 it += i;
                 // collect_status = IN_SERVER;
@@ -304,8 +332,8 @@ int main(int ac, char **av)
                     // single_server_config.data = data;
                     std::cout << "location directive collected : " << new_directive << ": " << value << std::endl;
                 }
-                // if (try_to_add_directive(current_location_config, new_directive, values) == -1)
-                //     return -1;
+                if (try_to_add_location_directive(current_location_config, new_directive, values) == -1)
+                    return -1;
                 it += i;
                 collect_status = IN_LOCATION;
             }
