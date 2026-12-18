@@ -33,6 +33,15 @@ int check_matched_length(std::string loc_route, std::string search_path)
 
 serverConfig searchServer(std::vector<serverConfig> servers, std::string host_name, int port)
 {
+    for (std::vector<serverConfig>::const_iterator it = servers.begin();
+         it != servers.end(); ++it)
+
+    {
+        if ((*it).host == host_name && (*it).port == port)
+            return *it;
+    }
+    // if not found, take the 1st block
+    return servers[0];
 }
 
 locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include "../includes/Config.hpp"
 
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
@@ -186,6 +187,22 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
 {
 
     HttpResponse *resp = new HttpResponse();
+
+    // look for host and port to get serverblock
+    //  then search for location block
+    //  then check methods
+    locationConfig loc_matched = searchLoc(request, serverconfigs);
+    if (loc_matched.allow_methods.find(request.method) != loc_matched.allow_methods.end())
+    {
+        // try to execute method.
+        // get , find file with root+path ;
+        // post. write file to upload_store.....
+    }
+    else
+    {
+        // method not allowed;
+    }
+
     if (request.method == "GET")
     {
         // look for files

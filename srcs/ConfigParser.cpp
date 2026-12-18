@@ -36,7 +36,7 @@ int ft_ispath(std::string str)
     return 1;
 }
 
-int try_to_add_server_directive(serverConfig curr_server, std::string directive, std::vector<std::string> values)
+int try_to_add_server_directive(serverConfig &curr_server, std::string directive, std::vector<std::string> values)
 {
     /*
     Port only: listen 80; (Listens on all IPv4 interfaces on port 80; default is *:80).
@@ -73,16 +73,53 @@ int try_to_add_server_directive(serverConfig curr_server, std::string directive,
         stream >> curr_server.client_max_body_size;
     }
     else if (directive == "error_page")
-        curr_server.error_page[atoi(values[0].c_str())] = values[1];
-    else if (directive == "error_page")
-        curr_server.autoindex = ("on") ? true : false;
+    {
+        int len = values.size();
+        if (len > 2)
+        {
+            for (int i = 0; i < len - 1; i++)
+            {
+                curr_server.error_page[atoi(values[i].c_str())] = values[len - 1];
+            }
+        }
+        else
+        {
+            curr_server.error_page[atoi(values[0].c_str())] = values[1];
+        }
+    }
+    else if (directive == "autoindex")
+        curr_server.autoindex = (values[0] == "on");
     else
         return -1;
     return 0;
 }
 
-int try_to_add_location_directive(locationConfig curr_location, std::string directive, std::vector<std::string> values)
+bool check_method_valid(std::vector<std::string> values)
 {
+    std::set<std::string> legit_httpmethods = {
+        "GET",
+        "POST",
+        "DELETE",
+        "PUT",
+        "QUERY",
+        "HEAD",
+        "OPTIONS",
+        "TRACE",
+        "PATCH",
+        "CONNECT",
+
+    };
+    for (auto it = values.begin(); it != values.end(); ++it)
+    {
+        if (!(legit_httpmethods.find(*it) != legit_httpmethods.end()))
+            return false;
+    }
+    return true;
+}
+
+int try_to_add_location_directive(locationConfig &curr_location, std::string directive, std::vector<std::string> values)
+{
+    std::cout << "dirrective is " << directive << std::endl;
     if (directive == "root")
         curr_location.root = values[0];
     else if (directive == "index")
@@ -94,19 +131,87 @@ int try_to_add_location_directive(locationConfig curr_location, std::string dire
     }
     else if (directive == "error_page")
         curr_location.error_page[atoi(values[0].c_str())] = values[1];
-    else if (directive == "error_page")
-        curr_location.autoindex = ("on") ? true : false;
-    else if (directive == "allowed_methods")
-        curr_location.allow_methods = values[0], split(' ');
+    else if (directive == "autoindex")
+        curr_location.autoindex = (values[0] == "on");
+    else if (directive == "allow_methods")
+    {
+        if (check_method_valid(values))
+        {
+            std::cout << "allowed methods ok" << std::endl;
+            curr_location.allow_methods = values;
+        }
+        else
+        {
+            std::cout << "allowed methods syntax error" << std::endl;
+            return -1;
+        }
+    }
     else if (directive == "upload_store")
         curr_location.upload_store = values[0];
     else if (directive == "cgi_pass")
-        curr_location.cgi_pass = values[0];
-    else if (directive == "redirect")
+        curr_location.cgi_pass[values[0]] = values[1];
+    else if (directive == "return")
         curr_location.redirect[atoi(values[0].c_str())] = values[1];
     else
+    {
+        std::cout << "error" << std::endl;
         return -1;
+    }
     return 0;
+}
+
+// printer test functions
+void print_strings(const std::vector<std::string> &values)
+{
+    for (std::vector<std::string>::const_iterator it = values.begin(); it != values.end(); ++it)
+        std::cout << " " << *it;
+    std::cout << std::endl;
+}
+
+void print_error_pages(const std::map<int, std::string> &pages)
+{
+    for (std::map<int, std::string>::const_iterator it = pages.begin(); it != pages.end(); ++it)
+        std::cout << "    " << it->first << " -> " << it->second << std::endl;
+}
+
+void print_location_config(const locationConfig &location)
+{
+    std::cout << "  Location " << location.route << std::endl;
+    std::cout << "    root: " << location.root << std::endl;
+    std::cout << "    index:";
+    print_strings(location.index);
+    std::cout << "    autoindex: " << (location.autoindex ? "on" : "off") << std::endl;
+    std::cout << "    client_max_body_size: " << location.client_max_body_size << std::endl;
+    std::cout << "    allow_methods:";
+    print_strings(location.allow_methods);
+    std::cout << "    upload_store: " << location.upload_store << std::endl;
+    for (std::map<std::string, std::string>::const_iterator it = location.cgi_pass.begin(); it != location.cgi_pass.end(); ++it)
+        std::cout << "    cgi_pass: " << it->first << " -> " << it->second << std::endl;
+    for (std::map<int, std::string>::const_iterator it = location.redirect.begin(); it != location.redirect.end(); ++it)
+        std::cout << "    redirect: " << it->first << " -> " << it->second << std::endl;
+    std::cout << "    error_page:" << std::endl;
+    print_error_pages(location.error_page);
+}
+
+void print_server_configs(const std::vector<serverConfig> &servers)
+{
+    for (std::vector<serverConfig>::const_iterator it = servers.begin(); it != servers.end(); ++it)
+    {
+        std::cout << "Server " << (it - servers.begin() + 1) << std::endl;
+        std::cout << "  host: " << it->host << std::endl;
+        std::cout << "  port: " << it->port << std::endl;
+        std::cout << "  server_name:";
+        print_strings(it->server_name);
+        std::cout << "  root: " << it->root << std::endl;
+        std::cout << "  index:";
+        print_strings(it->index);
+        std::cout << "  autoindex: " << (it->autoindex ? "on" : "off") << std::endl;
+        std::cout << "  client_max_body_size: " << it->client_max_body_size << std::endl;
+        std::cout << "  error_page:" << std::endl;
+        print_error_pages(it->error_page);
+        for (std::vector<locationConfig>::const_iterator location = it->locations.begin(); location != it->locations.end(); ++location)
+            print_location_config(*location);
+    }
 }
 
 int main(int ac, char **av)
@@ -144,7 +249,6 @@ int main(int ac, char **av)
     std::vector<serverConfig> server_configs;
     std::vector<locationConfig> location_configs;
     std::vector<std::string> values;
-
     while (file.get(ch))
     {
 
@@ -213,6 +317,7 @@ int main(int ac, char **av)
     status collect_status = OUTSIDE;
     serverConfig current_server_config;
     locationConfig current_location_config;
+
     // iterate to collect serverconfig and location configs
     for (auto it = tokens.begin(); it != tokens.end(); ++it)
     {
@@ -226,6 +331,7 @@ int main(int ac, char **av)
                 it++;
                 if (*it == "{")
                 {
+                    current_server_config = serverConfig();
                     collect_status = IN_SERVER;
                     // createa a serverconfig obhect;
                 }
@@ -247,9 +353,11 @@ int main(int ac, char **av)
                     if ((*it) == "{")
                     {
                         std::cout << "in location !!!" << std::endl;
+                        current_location_config = locationConfig();
+                        current_location_config.route = *(it - 1);
                         collect_status = IN_LOCATION;
                         // createa a serverconfig obhect;
-                        continue;
+                        // continue;
                     }
                     else
                         return -1;
@@ -283,6 +391,7 @@ int main(int ac, char **av)
                 for (int j = 1; j < i; j++)
                 {
                     std::string value = *(it + j);
+
                     // std::cout << "value is: " << value << std::endl;
 
                     values.push_back(value);
@@ -291,6 +400,7 @@ int main(int ac, char **av)
                 }
                 if (try_to_add_server_directive(current_server_config, new_directive, values) == -1)
                     return -1;
+                values.clear();
                 it += i;
                 // collect_status = IN_SERVER;
                 continue;
@@ -304,6 +414,7 @@ int main(int ac, char **av)
                 // location block just eneded,
                 //  save location config into current serverconfig
                 std::cout << "location block just eneded, !!!" << std::endl;
+                current_server_config.locations.push_back(current_location_config);
                 collect_status = IN_SERVER;
             }
             else
@@ -318,7 +429,7 @@ int main(int ac, char **av)
                 // i=2;
                 std::string new_directive = *it;
                 // check if new_directive exsit in server config definition;
-                if (directives_allowed.find(new_directive) == directives_allowed.end())
+                if (directives_allowed.find(new_directive) == directives_allowed.end() && new_directive != "return")
                 {
                     std::cout << new_directive << " location directive not allowed; " << std::endl;
                     return -1; // unregnised directive, error
@@ -333,12 +444,18 @@ int main(int ac, char **av)
                     std::cout << "location directive collected : " << new_directive << ": " << value << std::endl;
                 }
                 if (try_to_add_location_directive(current_location_config, new_directive, values) == -1)
+                {
+                    std::cout << "add current loc directive error " << std::endl;
                     return -1;
+                }
+                values.clear();
                 it += i;
                 collect_status = IN_LOCATION;
             }
         }
     }
+
+    print_server_configs(server_configs);
 
     if (OUTSIDE == true)
         return 1;

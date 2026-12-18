@@ -29,7 +29,7 @@ server
     #http redirection
     location /old_page 
     {
-        redirect 301 /new_page;
+        return 301 /new_page;
     }
 
     #CGI execution route
