@@ -1,10 +1,11 @@
-#include "../includes/Handler.hpp"
+#include "../includes/Interface.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <algorithm>
 #include "../includes/Config.hpp"
 
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
@@ -188,21 +189,6 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
 
     HttpResponse *resp = new HttpResponse();
 
-    // look for host and port to get serverblock
-    //  then search for location block
-    //  then check methods
-    locationConfig loc_matched = searchLoc(request, serverconfigs);
-    if (loc_matched.allow_methods.find(request.method) != loc_matched.allow_methods.end())
-    {
-        // try to execute method.
-        // get , find file with root+path ;
-        // post. write file to upload_store.....
-    }
-    else
-    {
-        // method not allowed;
-    }
-
     if (request.method == "GET")
     {
         // look for files
@@ -288,6 +274,171 @@ HttpResponse *getHttpResponse(const HttpRequest &request)
     return resp;
 }
 
+int check_matched_length(std::string loc_route, std::string search_path)
+{
+    const char *route = loc_route.c_str();
+    const char *path = search_path.c_str();
+
+    int matched_chars;
+    while (*route || *path)
+    {
+        if (*route == *path)
+        {
+            route++;
+            path++;
+            matched_chars++;
+        }
+        else
+            return -1;
+    }
+    return matched_chars;
+}
+
+serverConfig searchServer(std::vector<serverConfig> servers, std::string host_name, int port)
+{
+    for (std::vector<serverConfig>::const_iterator it = servers.begin();
+         it != servers.end(); ++it)
+
+    {
+        if ((*it).host == host_name && (*it).port == port)
+            return *it;
+    }
+    // if not found, take the 1st block
+    return servers[0];
+}
+
+locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
+{
+    std::string path = req.path;
+
+    serverConfig server_found = searchServer(servers, req.headers["Host"], req.client_port);
+
+    // iteraction through all location configs.
+    std::vector<locationConfig> v = server_found.locations;
+    int numofchar_matched;
+    int max_char_matched;
+    locationConfig matchedmaxLocation;
+    for (auto it = v.begin(); it != v.end(); ++it)
+    {
+        std::cout << (*it).route << std::endl;
+        numofchar_matched = check_matched_length((*it).route, path);
+        if (max_char_matched > numofchar_matched)
+        {
+            max_char_matched = numofchar_matched;
+            matchedmaxLocation = (*it);
+        }
+    }
+
+    return matchedmaxLocation;
+}
+
+HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<serverConfig> serverConfigs)
+{
+
+    HttpResponse *resp = new HttpResponse();
+
+    // look for host and port to get serverblock
+    // then search for location block
+    // then check methods
+    locationConfig loc_matched = searchLoc(request, serverConfigs);
+    std::cout << "matched route" << loc_matched.route << std::endl;
+    if (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end())
+    {
+
+        // try to execute method.
+        // get , find file with root+path ;
+        // post. write file to upload_store.....
+        if (request.method == "GET")
+        {
+            // look for files
+            std::map<std::string, std::string>::const_iterator it = request.headers.find("host");
+            std::string host = (it != request.headers.end()) ? it->second : "";
+            std::string file_path = host + request.path;  // loc_matched.root + loc_matched.route
+
+            std::cout << "file path is " << file_path << std::endl;
+            std::ifstream file(file_path);
+            if (file.good())
+            {
+                resp->status_code = 200;
+                resp->response_msg = "OK";
+            }
+            else
+            {
+                resp->status_code = 404;
+                resp->response_msg = "Not Found";
+                // search for error page in server_config
+                std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
+                file_path = host + default_error_path;
+                std::cout << "error file path is " << file_path << std::endl;
+            }
+            resp->version = request.version;
+            resp->headers["Date"] = currentDateTime();
+            resp->headers["Content-Type"] = getMIMEtypes(file_path);
+            // Last-Modified: Thu, 17 Oct 2019 07:18:26 GMT ?
+            //  Content-Length: 1234? or Transfer-Encoding: chunked , never both
+            //  Connection ?
+            // body
+            std::string text;
+            char ch;
+            int len = 0;
+            std::ifstream file_body(file_path);
+            while (file_body.get(ch))
+            {
+                text += ch;
+                len++;
+            }
+            resp->body = text;
+            resp->headers["Content-Length"] = std::to_string(len);
+        }
+
+        else if (request.method == "POST")
+        {
+            // check file size, check content-length ?
+            // save file to disk with filename
+            std::string filename = "example.txt";
+            std::string save_path = "./var/www/upload_storage";
+            // Create an ofstream object
+            std::ofstream file;
+            // Open the file in output mode
+            // myfile.open("/Library/Application/randomfilename/example.txt");
+            file.open(save_path + "/" + filename);
+            file << request.body;
+            file.close();
+            resp->status_code = 200;
+            resp->response_msg = "OK";
+        }
+        else if (request.method == "DELETE")
+        {
+            std::string filename = "example.txt";
+            std::string save_path = "./var/www/upload_storage";
+            std::string total_path = save_path + "/" + filename;
+            // Remove the file named "myfile.txt"
+            int status = std::remove(total_path.c_str());
+
+            // Check if the file has been successfully removed
+            if (status != 0)
+            {
+                perror("Error deleting file");
+            }
+            else
+            {
+                std::cout << "File successfully deleted" << std::endl;
+                resp->status_code = 204;
+                resp->response_msg = "No Content";
+            }
+
+            return 0;
+        }
+    }
+    else
+    {
+        // method not allowed;
+        resp->status_code = 405;
+        resp->response_msg = "Method Not Allowed";
+    }
+
+    return resp;
+}
 /*
 HTTP/1.1 200 OK
 Server: webserv/1.0
@@ -395,14 +546,24 @@ int main()
     */
     HttpRequest req4 = {"DELETE", "/delete?filename=example.txt", "HTTP/1.1"};
 
-    req4.headers["host"] = "./var/www";
+    HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
+
+    req1.headers["host"] = "./var/www";
     // let's assume req only have raw bytes
 
-    req4.headers["Content-Type"] = "text/plain";
-    req4.body = read_file2str("./srcs/example.txt");
-    req4.headers["Content-Length"] = req4.body.length();
+    req1.headers["Content-Type"] = "text/plain";
+    // req3.body = read_file2str("./srcs/example.txt");
+    // req3.headers["Content-Length"] = req1.body.length();
 
-    resp_p = getHttpResponse(req4);
+    // get serverconfig vectors
+    std::vector<serverConfig> server_configs = parseServerconfig("./config/correct_config_exmaple");
+
+    print_server_configs(server_configs);
+
+    std::cout << "------------sending back resposne-------------" << std::endl;
+    // resp_p = getHttpResponse(req1);
+    // req1 = req5;
+    resp_p = getHttpResponse_new(req1, server_configs);
     resp_str = resp2String(resp_p);
     std::cout << resp_str << std::endl;
     delete (resp_p);

@@ -1,5 +1,4 @@
 #include "../includes/Config.hpp"
-
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -13,6 +12,19 @@ enum status
     IN_SERVER,
     IN_LOCATION
 };
+
+std::set<std::string> directives_allowed = {
+    "root",
+    "index",
+    "autoindex",
+    "client_max_body_size",
+    "allow_methods",
+    "upload_store",
+    "cgi_pass",
+    "redirect",
+    "error_page",
+    "listen",
+    "server_name"};
 
 int ft_isspace(int c)
 {
@@ -214,28 +226,14 @@ void print_server_configs(const std::vector<serverConfig> &servers)
     }
 }
 
-int main(int ac, char **av)
+std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 {
-    // read file
 
-    // find all server block
-    //  create a list of server objects;
-    // 1. check for closed bracket for server
-    // if yes, try to parse each line ; if no, return configfile error ;
-    // 2. try to check of each line in server block ends with; if yes,  split by spaces, save to ServerConfig structure, if no, return configerror;
-    // 3. if a line starts with location, try to treat it as location block
-    // check if there is path after location
-    // then check open and close bracket like we did before for checking server brackets,
-    // then check each line ends with ; and split each line in location part with space, as we did for server.
-    // save to the a vectors of LocationConfigs,
-    // finally i got a full serverconfig,
-    // then i look to search another server block.
-    // seems i need to user recursive somewhere ...
     std::ifstream file("./config/correct_config_exmaple");
     if (!file)
     {
         std::cout << "Unable to open file";
-        return 1;
+        throw errno;
     }
     std::stack<char> s;
     std::vector<std::string> tokens;
@@ -336,10 +334,10 @@ int main(int ac, char **av)
                     // createa a serverconfig obhect;
                 }
                 else
-                    return -1;
+                    throw errno;
             }
             else
-                return -1;
+                throw errno;
         }
         else if (collect_status == IN_SERVER)
         {
@@ -360,10 +358,10 @@ int main(int ac, char **av)
                         // continue;
                     }
                     else
-                        return -1;
+                        throw errno;
                 }
                 else
-                    return -1;
+                    throw errno;
             }
             else if (*it == "}")
             {
@@ -386,7 +384,7 @@ int main(int ac, char **av)
                 if (directives_allowed.find(new_directive) == directives_allowed.end())
                 {
                     std::cout << new_directive << " directive not allowed; " << std::endl;
-                    return -1; // unregnised directive, error
+                    throw errno; // unregnised directive, error
                 }
                 for (int j = 1; j < i; j++)
                 {
@@ -399,7 +397,7 @@ int main(int ac, char **av)
                     std::cout << "Server directive collected : " << new_directive << ": " << value << std::endl;
                 }
                 if (try_to_add_server_directive(current_server_config, new_directive, values) == -1)
-                    return -1;
+                    throw errno;
                 values.clear();
                 it += i;
                 // collect_status = IN_SERVER;
@@ -432,7 +430,7 @@ int main(int ac, char **av)
                 if (directives_allowed.find(new_directive) == directives_allowed.end() && new_directive != "return")
                 {
                     std::cout << new_directive << " location directive not allowed; " << std::endl;
-                    return -1; // unregnised directive, error
+                    throw errno; // unregnised directive, error
                 }
                 for (int j = 1; j < i; j++)
                 {
@@ -446,7 +444,7 @@ int main(int ac, char **av)
                 if (try_to_add_location_directive(current_location_config, new_directive, values) == -1)
                 {
                     std::cout << "add current loc directive error " << std::endl;
-                    return -1;
+                    throw errno;
                 }
                 values.clear();
                 it += i;
@@ -454,9 +452,30 @@ int main(int ac, char **av)
             }
         }
     }
-
-    print_server_configs(server_configs);
-
-    if (OUTSIDE == true)
-        return 1;
+    return server_configs;
 }
+
+// int main(int ac, char **av)
+// {
+//     // read file
+
+//     // find all server block
+//     //  create a list of server objects;
+//     // 1. check for closed bracket for server
+//     // if yes, try to parse each line ; if no, return configfile error ;
+//     // 2. try to check of each line in server block ends with; if yes,  split by spaces, save to ServerConfig structure, if no, return configerror;
+//     // 3. if a line starts with location, try to treat it as location block
+//     // check if there is path after location
+//     // then check open and close bracket like we did before for checking server brackets,
+//     // then check each line ends with ; and split each line in location part with space, as we did for server.
+//     // save to the a vectors of LocationConfigs,
+//     // finally i got a full serverconfig,
+//     // then i look to search another server block.
+//     // seems i need to user recursive somewhere ...
+//     std::vector<serverConfig> server_configs = parseServerconfig("./config/correct_config_exmaple");
+
+//     print_server_configs(server_configs);
+
+//     if (OUTSIDE == true)
+//         return 1;
+// }

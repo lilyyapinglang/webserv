@@ -1,5 +1,5 @@
-SRCS = ./srcs/ConfigParser.cpp#./srcs/Server.cpp ./srcs/Handler.cpp #./srcs/main.cpp 
-INCLUDES = ./includes/Handler.hpp ./includes/Interface.hpp ./includes/Server.hpp
+SRCS =./srcs/Handler.cpp  ./srcs/ConfigParser.cpp #./srcs/Server.cpp ./srcs/main.cpp 
+INCLUDES = ./includes/Handler.hpp ./includes/Interface.hpp ./includes/Server.hpp ./includes/Config.hpp
 CC = c++
 CFLAGS = -Wall -Werror -Wextra -std=c++98 -g
 

@@ -21,18 +21,7 @@
 //     UNKNOWN
 // };
 
-std::set<std::string> directives_allowed = {
-    "root",
-    "index",
-    "autoindex",
-    "client_max_body_size",
-    "allow_methods",
-    "upload_store",
-    "cgi_pass",
-    "redirect",
-    "error_page",
-    "listen",
-    "server_name"};
+
 
 struct locationConfig
 {
@@ -88,5 +77,7 @@ void print_error_pages(const std::map<int, std::string> &pages);
 
 void print_location_config(const locationConfig &location);
 void print_server_configs(const std::vector<serverConfig> &servers);
+
+std::vector<serverConfig> parseServerconfig(std::string config_file_path);
 
 #endif
