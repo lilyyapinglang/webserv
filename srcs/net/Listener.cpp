@@ -79,3 +79,92 @@ const std::string &Listener::label() const
     return _label;
 }
 
+void Listener::fail(const std::string &step)
+{
+    const std::string msg = step + " " + _label + ": " + std::strerror(errno);
+
+    if (_fd >= 0)
+    {
+        close(_fd);
+        _fd = -1;
+    }
+    throw std::runtime_error(msg);
+}
+
+struct sockaddr_in Listener::resolve(const ListenAddress &addr)
+{
+    if (addr.port < 1 || addr.port > 65535)
+        throw std::runtime_error("invalid port " + toString(addr.port)
+                                 + " (expected 1-65535)");
+
+    struct addrinfo hints = addrinfo();         // value-init: all fields zeroed
+    hints.ai_family = AF_INET;                  // IPv4 only
+    hints.ai_socktype = SOCK_STREAM;            // TCP
+    hints.ai_flags = AI_PASSIVE | AI_NUMERICSERV; // NULL host => INADDR_ANY
+
+    const std::string   service = toString(addr.port);
+    const char          *node = addr.host.empty() ? NULL : addr.host.c_str();
+    struct addrinfo     *res = NULL;
+
+    const int rc = getaddrinfo(node, service.c_str(), &hints, &res);
+    if (rc != 0)
+        throw std::runtime_error("getaddrinfo " + makeLabel(addr) + ": " + gai_strerror(rc));
+
+    const struct sockaddr_in out = *reinterpret_cast<struct sockaddr_in *>(res->ai_addr);
+    freeaddrinfo(res);
+    return out;
+}
+
+std::vector<Listener *> openListeners(const std::vector<ListenAddress> &addrs)
+{
+    if (addrs.empty())
+        throw std::runtime_error("no listen address configured");
+
+    std::vector<struct sockaddr_in> endpoints;
+    std::vector<std::string>        labels;
+
+    for (size_t i = 0; i < addrs.size(); ++i)
+    {
+        const struct sockaddr_in sa = Listener::resolve(addrs[i]);
+        bool duplicate = false;
+
+        for (size_t j = 0; j < endpoints.size(); ++j)
+        {
+            if (sameEndpoint(sa, endpoints[j]))
+            {
+                duplicate = true;
+                break;
+            }
+            if (sa.sin_port == endpoints[j].sin_port
+                && isWildcard(sa) != isWildcard(endpoints[j]))
+                throw std::runtime_error("listen " + makeLabel(addrs[i]) + " conflicts with "
+                                         + labels[j] + " (wildcard address on the same port)");
+        }
+        if (!duplicate)
+        {
+            endpoints.push_back(sa);
+            labels.push_back(makeLabel(addrs[i]));
+        }
+    }
+    std::vector<Listener *> listeners;
+    listeners.reserve(endpoints.size());
+    try
+    {
+        for (size_t i = 0; i < endpoints.size(); ++i)
+            listeners.push_back(new Listener(labels[i], endpoints[i]));
+    }
+    catch (...)
+    {
+        closeListeners(listeners);
+        throw;
+    }
+    return listeners;
+}
+
+void closeListeners(std::vector<Listener *> &listeners)
+{
+    for (size_t i = 0; i < listeners.size(); ++i)
+        delete listeners[i];
+    listeners.clear();
+}
+
