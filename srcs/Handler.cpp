@@ -332,7 +332,45 @@ locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
     return matchedmaxLocation;
 }
 
-HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<serverConfig> serverConfigs)
+//  extracts hostname without ":port" and converts to lowercase
+
+std::string extractHostname(const HttpRequest &request)
+{
+    std::string host;
+
+    return host;
+}
+serverConfig searchServer(HttpRequest request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
+{
+    // look at the port and ip address of the request
+    // match the listen directive of each server
+    // no listen directive?
+    // a block containing no listen directive will use the default value of 0.0.0.0 : 80.
+    // A block that is missing a port, and has an IP address of 111.111.111.111 will become 111.111.111.111:80.
+    // When there is no IP address, a block with port 8888 will acquire the default IP address to append to create 0.0.0.0:8888.
+    std::string target_host = extractHostname(request);
+
+    // TODO: Step 1: Filter by exact IP:Port first
+    // TODO: If no exact IP match, fall back to wildcard 0.0.0.0 on the same port
+    // TODO: Safety fallback if config had no matching port at all
+
+    // TODO: Step 2: Match server_name among candidates
+    // TODO: Step 3: Fallback to default_server (or first matching candidate)
+    for (auto it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
+    {
+        // check if listen directive exist
+        if ((*it).host == conn1.server_ip && (*it).port == conn1.server_port)
+
+        {
+            if ((*it).server_name.find(request.headers["host"]))
+                return (*it);
+        }
+    }
+    // fallback to the default_server or serverconfig[0]
+    return serverConfigs[0];
+}
+
+HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
 {
 
     HttpResponse *resp = new HttpResponse();
@@ -340,6 +378,7 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
     // look for host and port to get serverblock
     // then search for location block
     // then check methods
+    serverConfig server_matched = searchServer(request, serverConfigs, conn1);
     locationConfig loc_matched = searchLoc(request, serverConfigs);
     std::cout << "matched route" << loc_matched.route << std::endl;
     if (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end())
@@ -353,7 +392,7 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
             // look for files
             std::map<std::string, std::string>::const_iterator it = request.headers.find("host");
             std::string host = (it != request.headers.end()) ? it->second : "";
-            std::string file_path = host + request.path;  // loc_matched.root + loc_matched.route
+            std::string file_path = host + request.path; // loc_matched.root + loc_matched.route
 
             std::cout << "file path is " << file_path << std::endl;
             std::ifstream file(file_path);
@@ -427,7 +466,7 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
                 resp->response_msg = "No Content";
             }
 
-            return 0;
+            // return 0;
         }
     }
     else
@@ -517,7 +556,14 @@ int main()
 {
     HttpResponse *resp_p;
     std::string resp_str;
+    // --- Test Case 1: Standard local request ---
+    ClientConnection conn1 = createFakeConnection("127.0.0.1", 8080);
+    // --- Test Case 2: Different interface IP (Testing specific IP vs 0.0.0.0) ---
+    // ClientConnection conn2 = createFakeConnection("192.168.1.10", 80);
+
     HttpRequest req1 = {"GET", "/index.html", "HTTP/1.1"};
+    req1.headers["host"] = "example.com";
+    req1.error_code = 0;
     HttpRequest req2 = {"GET", "/index2.html", "HTTP/1.1"};
     /*
     POST /upload?filename=report.pdf HTTP/1.1
@@ -540,20 +586,24 @@ int main()
     ------FormBoundary--
     */
     HttpRequest req3 = {"POST", "/upload?filename=example.txt", "HTTP/1.1"};
+    req3.headers["host"] = "example.com";
+    req1.headers["Content-Type"] = "text/plain";
+    req3.body = read_file2str("./srcs/example.txt");
+    req3.headers["Content-Length"] = req1.body.length();
+    req3.error_code = 0;
     /*
     DELETE /file.html HTTP/1.1
     Host: example.com
     */
     HttpRequest req4 = {"DELETE", "/delete?filename=example.txt", "HTTP/1.1"};
+    req4.headers["host"] = "example.com";
+    req4.error_code = 0;
 
     HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
+    req5.headers["host"] = "example.com";
+    req5.error_code = 0;
 
-    req1.headers["host"] = "./var/www";
     // let's assume req only have raw bytes
-
-    req1.headers["Content-Type"] = "text/plain";
-    // req3.body = read_file2str("./srcs/example.txt");
-    // req3.headers["Content-Length"] = req1.body.length();
 
     // get serverconfig vectors
     std::vector<serverConfig> server_configs = parseServerconfig("./config/correct_config_exmaple");
@@ -563,9 +613,18 @@ int main()
     std::cout << "------------sending back resposne-------------" << std::endl;
     // resp_p = getHttpResponse(req1);
     // req1 = req5;
-    resp_p = getHttpResponse_new(req1, server_configs);
-    resp_str = resp2String(resp_p);
-    std::cout << resp_str << std::endl;
-    delete (resp_p);
+
+    HttpRequest tests[] = {req1, req3, req4, req5};
+    for (int i = 0; i < 4; ++i)
+    {
+        std::cout << "------------ Test " << (i + 1) << " (" << tests[i].method << " " << tests[i].path << ") -------------\n";
+        HttpResponse *resp_p = getHttpResponse_new(tests[i], server_configs, conn1);
+        std::cout << resp2String(resp_p) << "\n";
+        delete resp_p;
+    }
+    // resp_p = getHttpResponse_new(req1, server_configs, conn1);
+    // resp_str = resp2String(resp_p);
+    // std::cout << resp_str << std::endl;
+    // delete (resp_p);
     return 0;
 }
