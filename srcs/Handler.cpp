@@ -511,23 +511,35 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
             // check file size, check content-length ?
             // save file to disk with filename
             std::string filename = "example.txt";
-            std::string save_path = loc_matched.route;
+            std::string save_path = loc_matched.upload_store;
             std::cout << "save_path: " << save_path << std::endl;
+            std::string upload_filepath = save_path + "/" + filename;
             // Create an ofstream object
-            std::ofstream file;
-            // Open the file in output mode
-            // myfile.open("/Library/Application/randomfilename/example.txt");
-            file.open(save_path + "/" + filename);
-            std::cout << "path file: " << save_path + "/" + filename << std::endl;
-            file << request.body;
-            file.close();
-            resp->status_code = 200;
-            resp->response_msg = "OK";
+            // std::ofstream file;
+            std::ofstream outfile(upload_filepath.c_str(), std::ios::binary);
+
+            if (!outfile.is_open())
+            {
+                // Return 500 Internal Server Error (or 403 if permission denied)
+                resp->status_code = 500;
+                resp->response_msg = "Internal Server Error";
+            }
+            if (request.body.size() > server_matched.client_max_body_size)
+            {
+                resp->status_code = 413;
+                resp->response_msg = "Payload Too Large";
+            }
+            outfile << request.body;
+            outfile.close();
+
+            resp->status_code = 201;
+            resp->response_msg = "Created";
+            resp->headers["Location"] = loc_matched.route + "/" + filename;
         }
         else if (request.method == "DELETE")
         {
             std::string filename = "example.txt";
-            std::string save_path = "./var/www/upload_storage";
+            std::string save_path = loc_matched.upload_store;
             std::string total_path = save_path + "/" + filename;
             // Remove the file named "myfile.txt"
             int status = std::remove(total_path.c_str());
@@ -639,10 +651,20 @@ int main()
     // --- Test Case 2: Different interface IP (Testing specific IP vs 0.0.0.0) ---
     // ClientConnection conn2 = createFakeConnection("192.168.1.10", 80);
 
-    HttpRequest req1 = {"GET", "/index.html", "HTTP/1.1"};
+    HttpRequest req1;
+    req1.method = "GET";
+    req1.raw_uri = "/index.html";
+    req1.path = "/index.html";
+    req1.version = "HTTP/1.1";
     req1.headers["Host"] = "example.com";
     req1.error_code = 0;
-    HttpRequest req2 = {"GET", "/index2.html", "HTTP/1.1"};
+    HttpRequest req2;
+    req2.method = "GET";
+    req2.raw_uri = "/index2.html";
+    req2.path = "/index2.html";
+    req2.version = "HTTP/1.1";
+    req2.headers["Host"] = "example.com";
+    req2.error_code = 0;
     /*
     POST /upload?filename=report.pdf HTTP/1.1
     Host: example.com
@@ -664,9 +686,16 @@ int main()
     ------FormBoundary--
     */
     HttpRequest req3 = {"POST", "/uploads?filename=example.txt", "HTTP/1.1"};
+    req3.method = "POST";
+    req3.raw_uri = "/uploads?filename=example.txt";
+    req3.path = "/uploads";
+    req3.query_string = "filename=example.txt";
+    // req3.query_params = {"filename" : "example.txt"};
+    req3.version = "HTTP/1.1";
     req3.headers["Host"] = "example.com";
-    req1.headers["Content-Type"] = "text/plain";
-    req3.body = read_file2str("./srcs/example.txt");
+    req3.headers["Content-Type"] = "text/plain";
+    // req3.body = read_file2str("./srcs/example.txt");
+    req3.body = "Hello world !! ";
     req3.headers["Content-Length"] = req1.body.length();
     req3.error_code = 0;
     /*
@@ -674,12 +703,17 @@ int main()
     Host: example.com
     */
     HttpRequest req4 = {"DELETE", "/delete?filename=example.txt", "HTTP/1.1"};
+    req4.method = "DELETE";
+    req4.raw_uri = "/delete?filename=example.txt";
+    req4.path = "/delete";
+    req4.query_string = "filename=example.txt";
+    req3.version = "HTTP/1.1";
     req4.headers["Host"] = "example.com";
     req4.error_code = 0;
 
-    HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
-    req5.headers["Host"] = "example.com";
-    req5.error_code = 0;
+    // HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
+    // req5.headers["Host"] = "example.com";
+    // req5.error_code = 0;
 
     // let's assume req only have raw bytes
 
@@ -692,7 +726,7 @@ int main()
     // resp_p = getHttpResponse(req1);
     // req1 = req5;
 
-    HttpRequest tests[] = {req1, req3, req4, req5};
+    HttpRequest tests[] = {req1, req2, req3, req4};
     for (int i = 0; i < 4; ++i)
     {
         std::cout << "------------ Test " << (i + 1) << " (" << tests[i].method << " " << tests[i].path << ") -------------\n";

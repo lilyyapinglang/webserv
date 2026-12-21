@@ -20,8 +20,8 @@ server
 
     #file upload & delete route
     location /uploads{
-        root ./var/www
-        allow_methods GET POST #DELETE;
+        root ./var/www;
+        allow_methods GET POST DELETE;
         upload_store ./var/www/upload_storage;
         autoindex on;
     }   

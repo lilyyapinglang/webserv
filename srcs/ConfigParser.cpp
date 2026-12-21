@@ -423,9 +423,9 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
                 int i = 0;
                 while (*(it + i) != ";")
                     i++;
-                // std::cout << "try to collect for Server directive  : " << *it << std::endl;
-                // i=2;
+                // TODO: no ; at the end, throw error.
                 std::string new_directive = *it;
+
                 // check if new_directive exsit in server config definition;
                 if (directives_allowed.find(new_directive) == directives_allowed.end() && new_directive != "return")
                 {

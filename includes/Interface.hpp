@@ -24,7 +24,10 @@ struct ClientConnection
 struct HttpRequest
 {
     std::string method;
+    std::string raw_uri;
     std::string path;
+    std::string query_string;
+    std::map<std::string, std::string> query_params;
     std::string version;
     std::map<std::string, std::string> headers;
     std::string body;
