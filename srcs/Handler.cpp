@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <algorithm>
 #include "../includes/Config.hpp"
+#include <sys/stat.h>
 
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
@@ -307,22 +308,30 @@ serverConfig searchServer(std::vector<serverConfig> servers, std::string host_na
     return servers[0];
 }
 
-locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
+locationConfig searchLoc(HttpRequest req, serverConfig server_matched)
 {
-    std::string path = req.path;
+    std::string real_path;
+    std::string query_string;
 
-    serverConfig server_found = searchServer(servers, req.headers["Host"], req.client_port);
-
+    size_t quesPos = req.path.find('?');
+    if (quesPos != std::string::npos)
+    {
+        real_path = req.path.substr(0, quesPos);
+        query_string = req.path.substr(quesPos + 1, req.path.size());
+        req.headers["qstring"] = query_string;
+    }
+    else
+        real_path = req.path;
     // iteraction through all location configs.
-    std::vector<locationConfig> v = server_found.locations;
+    std::vector<locationConfig> v = server_matched.locations;
     int numofchar_matched;
-    int max_char_matched;
+    int max_char_matched = 0;
     locationConfig matchedmaxLocation;
     for (auto it = v.begin(); it != v.end(); ++it)
     {
-        std::cout << (*it).route << std::endl;
-        numofchar_matched = check_matched_length((*it).route, path);
-        if (max_char_matched > numofchar_matched)
+        std::cout << "find a loc route : " << (*it).route << std::endl;
+        numofchar_matched = check_matched_length((*it).route, real_path);
+        if (numofchar_matched > max_char_matched)
         {
             max_char_matched = numofchar_matched;
             matchedmaxLocation = (*it);
@@ -336,11 +345,19 @@ locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
 
 std::string extractHostname(const HttpRequest &request)
 {
-    std::string host;
+    // check if there is Host header in the request
+    auto it = request.headers.find("Host");
+    if (it == request.headers.end())
+        return "";
 
-    return host;
+    const std::string &hostHeader = it->second;
+    size_t colonPos = hostHeader.find(':');
+    if (colonPos != std::string::npos)
+        return hostHeader.substr(0, colonPos);
+    return hostHeader;
 }
-serverConfig searchServer(HttpRequest request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
+
+const serverConfig &searchServer(const HttpRequest &request, const std::vector<serverConfig> &serverConfigs, const ClientConnection &conn1)
 {
     // look at the port and ip address of the request
     // match the listen directive of each server
@@ -348,6 +365,7 @@ serverConfig searchServer(HttpRequest request, std::vector<serverConfig> serverC
     // a block containing no listen directive will use the default value of 0.0.0.0 : 80.
     // A block that is missing a port, and has an IP address of 111.111.111.111 will become 111.111.111.111:80.
     // When there is no IP address, a block with port 8888 will acquire the default IP address to append to create 0.0.0.0:8888.
+    std::vector<const serverConfig *> candidates;
     std::string target_host = extractHostname(request);
 
     // TODO: Step 1: Filter by exact IP:Port first
@@ -359,15 +377,43 @@ serverConfig searchServer(HttpRequest request, std::vector<serverConfig> serverC
     for (auto it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
     {
         // check if listen directive exist
-        if ((*it).host == conn1.server_ip && (*it).port == conn1.server_port)
 
+        if ((*it).host == conn1.server_ip && (*it).port == conn1.server_port) // Filter by exact IP:Port first
+            candidates.push_back(&(*it));
+    }
+
+    // if no exact ip match, fall back to wildcard 0.0.0.0 on the same port
+    if (candidates.empty())
+    {
+        for (size_t i = 0; i < serverConfigs.size(); ++i)
         {
-            if ((*it).server_name.find(request.headers["host"]))
-                return (*it);
+            if (serverConfigs[i].host == "0.0.0.0" && serverConfigs[i].port == conn1.server_port)
+            {
+                candidates.push_back(&serverConfigs[i]);
+            }
         }
     }
+
+    if (candidates.empty())
+
+        return serverConfigs[0];
+
+    // try to match server_name among candaites :
+
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        // Assuming server_name is std::vector<std::string>
+        for (size_t j = 0; j < candidates[i]->server_name.size(); ++j)
+        {
+            if (candidates[i]->server_name[j] == target_host)
+            {
+                return *candidates[i];
+            }
+        }
+    }
+    std::cout << "ddd" << std::endl;
     // fallback to the default_server or serverconfig[0]
-    return serverConfigs[0];
+    return *candidates[0];
 }
 
 HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
@@ -379,9 +425,11 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
     // then search for location block
     // then check methods
     serverConfig server_matched = searchServer(request, serverConfigs, conn1);
-    locationConfig loc_matched = searchLoc(request, serverConfigs);
-    std::cout << "matched route" << loc_matched.route << std::endl;
-    if (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end())
+    locationConfig loc_matched = searchLoc(request, server_matched);
+    std::cout << "matched route is !!! " << loc_matched.route << std::endl;
+    std::string root = (loc_matched.root.empty()) ? server_matched.root : loc_matched.root;
+
+    if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
     {
 
         // try to execute method.
@@ -390,11 +438,39 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
         if (request.method == "GET")
         {
             // look for files
-            std::map<std::string, std::string>::const_iterator it = request.headers.find("host");
-            std::string host = (it != request.headers.end()) ? it->second : "";
-            std::string file_path = host + request.path; // loc_matched.root + loc_matched.route
+            std::map<std::string, std::string>::const_iterator it = request.headers.find("Host");
+            // std::string host = (it != request.headers.end()) ? it->second : "";
+            // std::string file_path = host + request.path; // loc_matched.root + loc_matched.route
 
-            std::cout << "file path is " << file_path << std::endl;
+            std::string file_path = root + loc_matched.route;
+            std::cout
+                << "file path is " << file_path << std::endl;
+
+            // check if it is directory ....
+
+            struct stat s;
+            if (stat(file_path.c_str(), &s) == 0)
+            {
+                if (s.st_mode & S_IFDIR)
+                {
+                    // it's a directory
+                    file_path = file_path + server_matched.index[0];
+                }
+                else if (s.st_mode & S_IFREG)
+                {
+                    // it's a file
+                }
+                else
+                {
+                    // something else
+                }
+            }
+            else
+            {
+                // error
+                throw errno;
+            }
+
             std::ifstream file(file_path);
             if (file.good())
             {
@@ -407,7 +483,7 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
                 resp->response_msg = "Not Found";
                 // search for error page in server_config
                 std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
-                file_path = host + default_error_path;
+                file_path = root + default_error_path;
                 std::cout << "error file path is " << file_path << std::endl;
             }
             resp->version = request.version;
@@ -435,12 +511,14 @@ HttpResponse *getHttpResponse_new(const HttpRequest &request, std::vector<server
             // check file size, check content-length ?
             // save file to disk with filename
             std::string filename = "example.txt";
-            std::string save_path = "./var/www/upload_storage";
+            std::string save_path = loc_matched.route;
+            std::cout << "save_path: " << save_path << std::endl;
             // Create an ofstream object
             std::ofstream file;
             // Open the file in output mode
             // myfile.open("/Library/Application/randomfilename/example.txt");
             file.open(save_path + "/" + filename);
+            std::cout << "path file: " << save_path + "/" + filename << std::endl;
             file << request.body;
             file.close();
             resp->status_code = 200;
@@ -562,7 +640,7 @@ int main()
     // ClientConnection conn2 = createFakeConnection("192.168.1.10", 80);
 
     HttpRequest req1 = {"GET", "/index.html", "HTTP/1.1"};
-    req1.headers["host"] = "example.com";
+    req1.headers["Host"] = "example.com";
     req1.error_code = 0;
     HttpRequest req2 = {"GET", "/index2.html", "HTTP/1.1"};
     /*
@@ -585,8 +663,8 @@ int main()
     [binary image data]
     ------FormBoundary--
     */
-    HttpRequest req3 = {"POST", "/upload?filename=example.txt", "HTTP/1.1"};
-    req3.headers["host"] = "example.com";
+    HttpRequest req3 = {"POST", "/uploads?filename=example.txt", "HTTP/1.1"};
+    req3.headers["Host"] = "example.com";
     req1.headers["Content-Type"] = "text/plain";
     req3.body = read_file2str("./srcs/example.txt");
     req3.headers["Content-Length"] = req1.body.length();
@@ -596,11 +674,11 @@ int main()
     Host: example.com
     */
     HttpRequest req4 = {"DELETE", "/delete?filename=example.txt", "HTTP/1.1"};
-    req4.headers["host"] = "example.com";
+    req4.headers["Host"] = "example.com";
     req4.error_code = 0;
 
     HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
-    req5.headers["host"] = "example.com";
+    req5.headers["Host"] = "example.com";
     req5.error_code = 0;
 
     // let's assume req only have raw bytes
