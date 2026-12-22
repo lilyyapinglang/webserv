@@ -320,7 +320,9 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 
     // iterate to collect serverconfig and location configs
     // for (auto it = tokens.begin(); it != tokens.end(); ++it)
-    for (auto it = tokens.begin(); it != tokens.end(); ++it)
+    // for (std::string::const_iterator it = str.begin(); it != str.end(); it++)
+
+    for (std::vector<std::string>::const_iterator it = tokens.begin(); it != tokens.end(); ++it)
     {
         if (collect_status == OUTSIDE)
         // outside any block, only valid workd to expect is server

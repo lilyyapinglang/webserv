@@ -1,6 +1,6 @@
 INCLUDES = ./includes/Handler.hpp ./includes/Interface.hpp ./includes/Server.hpp ./includes/Config.hpp
 CXX = c++
-CXXFLAGS = -Wall -Werror -Wextra -g -MMD -MP -I includes # -std=c++98 
+CXXFLAGS = -Wall -Werror -Wextra -g -MMD -MP -I includes -std=c++98 
 
 
 SRCS     = srcs/Handler.cpp \

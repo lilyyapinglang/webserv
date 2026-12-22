@@ -7,27 +7,25 @@
 #include <sstream>
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
-std::map<std::string, std::string> file_ext2mime =
-    {
-        {".html", "text/html"},
-        {".htm", "text/html"},
-        {".css", "text/css"},
-        {".js", "application/javascript"},
-        {".txt", "text/plain"},
-        {".json", "application/json"},
-        {".xml", "application/xml"},
-        {".csv", "text/csv"},
-        {".png", "image/png"},
-        {".jpg", "image/jpeg"},
-        {".jpeg", "image/jpeg"},
-        {".gif", "image/gif"},
-        {".svg", "image/svg+xml"},
-        {".ico", "image/x-icon"},
-        {".webp", "image/webp"},
-        {".pdf", "application/pdf"},
-        {".mp4", "video/mp4"},
-        {".mp3", "audio/mpeg"}};
-
+std::map<std::string, std::string> init_mime_map()
+{
+    std::map<std::string, std::string> file_ext2mime;
+    file_ext2mime[".html"] = "text/html";
+    file_ext2mime[".htm"] = "text/html";
+    file_ext2mime[".css"] = "text/css";
+    file_ext2mime[".js"] = "application/javascript";
+    file_ext2mime[".txt"] = "text/plain";
+    file_ext2mime[".json"] = "application/json";
+    file_ext2mime[".xml"] = "application/xml";
+    file_ext2mime[".csv"] = "text/csv";
+    file_ext2mime[".png"] = "image/png";
+    file_ext2mime[".jpg"] = "image/jpeg";
+    file_ext2mime[".jpeg"] = "image/jpeg";
+    file_ext2mime[".gif"] = "image/gif";
+    file_ext2mime[".svg"] = "image/svg+xml";
+    file_ext2mime[".ico"] = "image/x-icon";
+    return file_ext2mime;
+}
 // Get the current date/time. The format is YYYY-MM-DD.HH:mm:ss
 const std::string currentDateTime()
 {
@@ -51,7 +49,8 @@ std::string getMIMEtypes(std::string file_path)
     else
     {
         std::string file_extentsion = file_path.substr(found, file_path.length());
-        auto it = file_ext2mime.find(file_extentsion);
+        std::map<std::string, std::string> file_ext2mime = init_mime_map();
+        std::map<std::string, std::string>::const_iterator it = file_ext2mime.find(file_extentsion);
         if (it != file_ext2mime.end())
             return file_ext2mime[file_extentsion];
         else
@@ -298,8 +297,9 @@ std::string resp2String(HttpResponse *resp)
     std::ostringstream oss;
     oss << resp->status_code;
     res = resp->version + " " + oss.str() + " " + resp->response_msg + "\r\n";
-    for (auto it = resp->headers.begin(); it != resp->headers.end(); ++it)
+    for (std::map<std::string, std::string>::const_iterator it = resp->headers.begin(); it != resp->headers.end(); ++it)
         res += it->first + ": " + it->second + "\r\n";
+
     res += "\r\n";
     res += resp->body;
     return res;

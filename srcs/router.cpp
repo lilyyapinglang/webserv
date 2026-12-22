@@ -37,7 +37,7 @@ int check_matched_length(std::string loc_route, std::string search_path)
 std::string extractHostname(const HttpRequest &request)
 {
     // check if there is Host header in the request
-    auto it = request.headers.find("Host");
+    std::map<std::string, std::string>::const_iterator it = request.headers.find("Host");
     if (it == request.headers.end())
         return "";
 
@@ -58,7 +58,7 @@ const serverConfig &searchServer(const HttpRequest &request, const std::vector<s
     // When there is no IP address, a block with port 8888 will acquire the default IP address to append to create 0.0.0.0:8888.
     std::vector<const serverConfig *> candidates;
     std::string target_host = extractHostname(request);
-    for (auto it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
+    for (std::vector<serverConfig>::const_iterator it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
     {
         // check if listen directive exist
         // Filter by exact IP:Port first
@@ -107,7 +107,7 @@ locationConfig searchLoc(HttpRequest req, serverConfig server_matched)
     int numofchar_matched;
     int max_char_matched;
     locationConfig matchedmaxLocation;
-    for (auto it = v.begin(); it != v.end(); ++it)
+    for (std::vector<locationConfig>::const_iterator it = v.begin(); it != v.end(); ++it)
     {
         std::cout << (*it).route << std::endl;
         numofchar_matched = check_matched_length((*it).route, path);
