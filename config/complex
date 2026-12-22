@@ -1,0 +1,45 @@
+# Server 1: Default on port 8080
+server {
+    listen 8080;
+    server_name site1.local www.site1.local;
+    client_max_body_size 10M;
+    error_page 404 /404.html;
+
+    location / {
+        root ./www/site1;
+        index index.html;
+        allow_methods GET;
+    }
+
+    location /cgi-bin {
+        root ./www/cgi-bin;
+        allow_methods GET POST;
+        cgi_ext .py /usr/bin/python3;
+        cgi_ext .php /usr/bin/php-cgi;
+    }
+}
+
+# Server 2: Same port 8080, DIFFERENT server_name (Virtual Hosting)
+server {
+    listen 8080;
+    server_name site2.local;
+    client_max_body_size 512K;
+
+    location / {
+        root ./www/site2;
+        index home.html;
+        autoindex on;
+        allow_methods GET;
+    }
+}
+
+# Server 3: Different port entirely
+server {
+    listen 127.0.0.1:9090;
+    server_name api.local;
+
+    location / {
+        root ./www/api;
+        allow_methods GET POST DELETE;
+    }
+}

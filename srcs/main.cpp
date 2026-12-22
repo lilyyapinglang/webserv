@@ -4,7 +4,7 @@
 
 // set up server (parse config file) in main
 // listening for client request
-// parse chars into request  
+// parse chars into request
 // handle request
 // send back response
 int main(int ac, char **av)

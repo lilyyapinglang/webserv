@@ -1,0 +1,15 @@
+
+#single server, static site
+
+server
+{
+	listen 8080;
+	server_name localhost;
+	root./ www;
+
+	location /
+	{
+		index index.html;
+		allow_methods GET;
+	}
+}

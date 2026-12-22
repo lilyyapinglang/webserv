@@ -1,5 +1,6 @@
 #include "../includes/Interface.hpp"
 #include "../includes/Config.hpp"
+#include "../includes/Router.hpp"
 #include <vector>
 #include <iostream>
 
@@ -16,7 +17,7 @@ int check_matched_length(std::string loc_route, std::string search_path)
     const char *route = loc_route.c_str();
     const char *path = search_path.c_str();
 
-    int matched_chars;
+    int matched_chars = 0;
     while (*route || *path)
     {
         if (*route == *path)
@@ -31,27 +32,78 @@ int check_matched_length(std::string loc_route, std::string search_path)
     return matched_chars;
 }
 
-serverConfig searchServer(std::vector<serverConfig> servers, std::string host_name, int port)
-{
-    for (std::vector<serverConfig>::const_iterator it = servers.begin();
-         it != servers.end(); ++it)
+//  extracts hostname without ":port" and converts to lowercase
 
-    {
-        if ((*it).host == host_name && (*it).port == port)
-            return *it;
-    }
-    // if not found, take the 1st block
-    return servers[0];
+std::string extractHostname(const HttpRequest &request)
+{
+    // check if there is Host header in the request
+    auto it = request.headers.find("Host");
+    if (it == request.headers.end())
+        return "";
+
+    const std::string &hostHeader = it->second;
+    size_t colonPos = hostHeader.find(':');
+    if (colonPos != std::string::npos)
+        return hostHeader.substr(0, colonPos);
+    return hostHeader;
 }
 
-locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
+const serverConfig &searchServer(const HttpRequest &request, const std::vector<serverConfig> &serverConfigs, const ClientConnection &conn1)
+{
+    // look at the port and ip address of the request
+    // match the listen directive of each server
+    // no listen directive?
+    // a block containing no listen directive will use the default value of 0.0.0.0 : 80.
+    // A block that is missing a port, and has an IP address of 111.111.111.111 will become 111.111.111.111:80.
+    // When there is no IP address, a block with port 8888 will acquire the default IP address to append to create 0.0.0.0:8888.
+    std::vector<const serverConfig *> candidates;
+    std::string target_host = extractHostname(request);
+    for (auto it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
+    {
+        // check if listen directive exist
+        // Filter by exact IP:Port first
+        if ((*it).host == conn1.server_ip && (*it).port == conn1.server_port)
+            candidates.push_back(&(*it));
+    }
+
+    // if no exact ip match, fall back to wildcard 0.0.0.0 on the same port
+    if (candidates.empty())
+    {
+        for (size_t i = 0; i < serverConfigs.size(); ++i)
+        {
+            if (serverConfigs[i].host == "0.0.0.0" && serverConfigs[i].port == conn1.server_port)
+            {
+                candidates.push_back(&serverConfigs[i]);
+            }
+        }
+    }
+    // Safety fallback if config had no matching port at all
+    if (candidates.empty())
+        return serverConfigs[0];
+
+    // try to match server_name among candaites :
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        // Assuming server_name is std::vector<std::string>
+        for (size_t j = 0; j < candidates[i]->server_names.size(); ++j)
+        {
+            if (candidates[i]->server_names[j] == target_host)
+            {
+                return *candidates[i];
+            }
+        }
+    }
+    // fallback to the default_server or serverconfig[0]
+    // Fallback to default_server (or first matching candidate)
+    return *candidates[0];
+}
+
+locationConfig searchLoc(HttpRequest req, serverConfig server_matched)
 {
     std::string path = req.path;
 
-    serverConfig server_found = searchServer(servers, req.headers["Host"], req.client_port);
-
     // iteraction through all location configs.
-    std::vector<locationConfig> v = server_found.locations;
+    std::vector<locationConfig> v = server_matched.locations;
     int numofchar_matched;
     int max_char_matched;
     locationConfig matchedmaxLocation;
@@ -78,17 +130,17 @@ locationConfig searchLoc(HttpRequest req, std::vector<serverConfig> servers)
 //  cgi ??
 
 // try to add enviernemtn variable to the os ...
-cgiConfig construct_cgi_env(locationConfig cgi_loc, HttpRequest req)
-{
-    cgiConfig cgi;
-    cgi.REQUEST_METHOD = req.method;
-    cgi.SCRIPT_NAME = req.path;  // (no ?)
-    cgi.QUERY_STRING = req.path; // after ?
-    cgi.SERVER_PROTOCOL = req.version;
-    cgi.HTTP_HOST = req.headers["Host"];
+// cgiConfig construct_cgi_env(locationConfig cgi_loc, HttpRequest req)
+// {
+//     cgiConfig cgi;
+//     cgi.REQUEST_METHOD = req.method;
+//     cgi.SCRIPT_NAME = req.path;  // (no ?)
+//     cgi.QUERY_STRING = req.path; // after ?
+//     cgi.SERVER_PROTOCOL = req.version;
+//     cgi.HTTP_HOST = req.headers["Host"];
 
-    // check script suffix
-}
+//     // check script suffix
+// }
 // Client → Web Server(HTTP)
 
 /*

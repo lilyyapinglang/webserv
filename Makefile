@@ -1,24 +1,35 @@
-SRCS =./srcs/Handler.cpp  ./srcs/ConfigParser.cpp #./srcs/Server.cpp ./srcs/main.cpp 
 INCLUDES = ./includes/Handler.hpp ./includes/Interface.hpp ./includes/Server.hpp ./includes/Config.hpp
-CC = c++
-CFLAGS = -Wall -Werror -Wextra -std=c++98 -g
+CXX = c++
+CXXFLAGS = -Wall -Werror -Wextra -g -MMD -MP -I includes # -std=c++98 
 
 
-OBJS = ${SRCS:%.cpp=%.o}
+SRCS     = srcs/Handler.cpp \
+           srcs/ConfigParser.cpp \
+           srcs/main_test.cpp \
+           srcs/Response.cpp \
+           srcs/router.cpp
+           # srcs/Server.cpp
+
+OBJ_DIR  = objs
+
+OBJS     = $(SRCS:%.cpp=$(OBJ_DIR)/%.o)
+DEPS     = $(OBJS:.o=.d)
 
 NAME = webserv
 
 all: $(NAME)
 
-$(OBJ_DIR)/%.o: %.cpp $(INCLUDES)
-	$(CC) $(CFLAGS) -c $< -o $@
-
 $(NAME): $(OBJS)
-	$(CC) $(CFLAGS) $(OBJS) -o $(NAME)
+	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
+
+$(OBJ_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+-include $(DEPS)
 
 clean:
 	rm -rf $(OBJ_DIR)
-	rm -rf $(OBJS)
 	
 fclean: clean
 	rm -f $(NAME)

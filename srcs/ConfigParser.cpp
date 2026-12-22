@@ -13,18 +13,14 @@ enum status
     IN_LOCATION
 };
 
-std::set<std::string> directives_allowed = {
-    "root",
-    "index",
-    "autoindex",
-    "client_max_body_size",
-    "allow_methods",
-    "upload_store",
-    "cgi_pass",
-    "redirect",
-    "error_page",
-    "listen",
-    "server_name"};
+static const char *directives_arr[] = {
+    "root", "index", "autoindex", "client_max_body_size",
+    "allow_methods", "upload_store", "cgi_pass", "redirect",
+    "error_page", "listen", "server_name"};
+
+std::set<std::string> directives_allowed(
+    directives_arr,
+    directives_arr + sizeof(directives_arr) / sizeof(directives_arr[0]));
 
 int ft_isspace(int c)
 {
@@ -74,7 +70,7 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         std::cout << "listen collect finish" << std::endl;
     }
     else if (directive == "server_name")
-        curr_server.server_name = values;
+        curr_server.server_names = values;
     else if (directive == "root")
         curr_server.root = values[0];
     else if (directive == "index")
@@ -91,12 +87,12 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         {
             for (int i = 0; i < len - 1; i++)
             {
-                curr_server.error_page[atoi(values[i].c_str())] = values[len - 1];
+                curr_server.error_pages[atoi(values[i].c_str())] = values[len - 1];
             }
         }
         else
         {
-            curr_server.error_page[atoi(values[0].c_str())] = values[1];
+            curr_server.error_pages[atoi(values[0].c_str())] = values[1];
         }
     }
     else if (directive == "autoindex")
@@ -108,7 +104,7 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
 
 bool check_method_valid(std::vector<std::string> values)
 {
-    std::set<std::string> legit_httpmethods = {
+    static const char *httpmethods_arr[] = {
         "GET",
         "POST",
         "DELETE",
@@ -121,9 +117,11 @@ bool check_method_valid(std::vector<std::string> values)
         "CONNECT",
 
     };
-    for (auto it = values.begin(); it != values.end(); ++it)
+    std::set<std::string> legit_httpmethods(httpmethods_arr, httpmethods_arr + sizeof(httpmethods_arr) / sizeof(httpmethods_arr[0]));
+
+    for (size_t i = 0; i < values.size(); ++i)
     {
-        if (!(legit_httpmethods.find(*it) != legit_httpmethods.end()))
+        if (!(legit_httpmethods.find(values[i]) != legit_httpmethods.end()))
             return false;
     }
     return true;
@@ -142,7 +140,7 @@ int try_to_add_location_directive(locationConfig &curr_location, std::string dir
         stream >> curr_location.client_max_body_size;
     }
     else if (directive == "error_page")
-        curr_location.error_page[atoi(values[0].c_str())] = values[1];
+        curr_location.error_pages[atoi(values[0].c_str())] = values[1];
     else if (directive == "autoindex")
         curr_location.autoindex = (values[0] == "on");
     else if (directive == "allow_methods")
@@ -163,7 +161,10 @@ int try_to_add_location_directive(locationConfig &curr_location, std::string dir
     else if (directive == "cgi_pass")
         curr_location.cgi_pass[values[0]] = values[1];
     else if (directive == "return")
-        curr_location.redirect[atoi(values[0].c_str())] = values[1];
+    {
+        curr_location.redirect.first = atoi(values[0].c_str());
+        curr_location.redirect.second = values[1];
+    }
     else
     {
         std::cout << "error" << std::endl;
@@ -199,10 +200,9 @@ void print_location_config(const locationConfig &location)
     std::cout << "    upload_store: " << location.upload_store << std::endl;
     for (std::map<std::string, std::string>::const_iterator it = location.cgi_pass.begin(); it != location.cgi_pass.end(); ++it)
         std::cout << "    cgi_pass: " << it->first << " -> " << it->second << std::endl;
-    for (std::map<int, std::string>::const_iterator it = location.redirect.begin(); it != location.redirect.end(); ++it)
-        std::cout << "    redirect: " << it->first << " -> " << it->second << std::endl;
+    std::cout << "    redirect: " << location.redirect.first << " -> " << location.redirect.second << std::endl;
     std::cout << "    error_page:" << std::endl;
-    print_error_pages(location.error_page);
+    print_error_pages(location.error_pages);
 }
 
 void print_server_configs(const std::vector<serverConfig> &servers)
@@ -213,14 +213,14 @@ void print_server_configs(const std::vector<serverConfig> &servers)
         std::cout << "  host: " << it->host << std::endl;
         std::cout << "  port: " << it->port << std::endl;
         std::cout << "  server_name:";
-        print_strings(it->server_name);
+        print_strings(it->server_names);
         std::cout << "  root: " << it->root << std::endl;
         std::cout << "  index:";
         print_strings(it->index);
         std::cout << "  autoindex: " << (it->autoindex ? "on" : "off") << std::endl;
         std::cout << "  client_max_body_size: " << it->client_max_body_size << std::endl;
         std::cout << "  error_page:" << std::endl;
-        print_error_pages(it->error_page);
+        print_error_pages(it->error_pages);
         for (std::vector<locationConfig>::const_iterator location = it->locations.begin(); location != it->locations.end(); ++location)
             print_location_config(*location);
     }
@@ -229,7 +229,8 @@ void print_server_configs(const std::vector<serverConfig> &servers)
 std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 {
 
-    std::ifstream file("./config/correct_config_exmaple");
+    // std::ifstream file("./config/correct_config_exmaple");
+    std::ifstream file(config_file_path);
     if (!file)
     {
         std::cout << "Unable to open file";
@@ -305,9 +306,10 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
     std::cout << "end !\n";
 
     // Iterating using iterators
-    for (auto it = tokens.begin(); it != tokens.end(); ++it)
+    // for (auto it = tokens.begin(); it != tokens.end(); ++it)
+    for (size_t i = 0; i < tokens.size(); ++i)
     {
-        std::cout << *it << " ";
+        std::cout << tokens[i] << " ";
     }
 
     std::cout << std::endl;
@@ -317,6 +319,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
     locationConfig current_location_config;
 
     // iterate to collect serverconfig and location configs
+    // for (auto it = tokens.begin(); it != tokens.end(); ++it)
     for (auto it = tokens.begin(); it != tokens.end(); ++it)
     {
         if (collect_status == OUTSIDE)

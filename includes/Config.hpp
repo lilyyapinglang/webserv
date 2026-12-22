@@ -21,40 +21,52 @@
 //     UNKNOWN
 // };
 
-
-
 struct locationConfig
 {
+    // location specific directives
     std::string route;
-    std::string root;
-    std::vector<std::string> index;
-    bool autoindex;
-    size_t client_max_body_size; // size_t vs it ?
     std::vector<std::string> allow_methods;
     std::string upload_store;                    // 指定上传文件的保存目录，通常配合 location /uploads 使用）
     std::map<std::string, std::string> cgi_pass; // （指定 /cgi-bin 或特定后缀文件的解释器路径）
-    std::map<int, std::string> redirect;         // （将某个旧 URL 路径重定向到新路径，如 301）
-    std::map<int, std::string> error_page;
-
-    locationConfig() : autoindex(false), client_max_body_size(0) {}
+    std::pair<int, std::string> redirect;        // （将某个旧 URL 路径重定向到新路径，如 301）
+    // both, default in server , override in location
+    std::string root;
+    std::vector<std::string> index;
+    int autoindex; // // -1 unset, 0 off, 1, on
+    size_t client_max_body_size;
+    std::map<int, std::string> error_pages;
+    // a default constructor
+    locationConfig() : redirect(0, ""), autoindex(0) {}
 };
 
 struct serverConfig
 {
+    // server specific directives
     // int listen; // ip:port
     std::string host;
-    int port;                             // uint16_t vs int?
-    std::vector<std::string> server_name; // domain name
+    int port;                              // uint16_t vs int?
+    std::vector<std::string> server_names; // domain names
+    std::vector<locationConfig> locations; // the list of routes inside this server
+    // both, default in server , override in location
     std::string root;
     std::vector<std::string> index;
+    int autoindex;               // -1 unset, 0 off, 1, on
     size_t client_max_body_size; // size_t vs it ?
-    std::map<int, std::string> error_page;
-    std::vector<locationConfig> locations;
-    bool autoindex = false;
+    std::map<int, std::string> error_pages;
 
     // provide a default constructor
-    serverConfig() : host("0.0.0.0"), port(80), autoindex(false), client_max_body_size(1024 * 1024) {}
+    serverConfig() : host("0.0.0.0"), port(80), autoindex(0), client_max_body_size(1024 * 1024) {}
+    const locationConfig *matchLocation(const std::string &uri) const;
 };
+
+// helper functions to print parse results, for testing purpose
+void print_strings(const std::vector<std::string> &values);
+void print_error_pages(const std::map<int, std::string> &pages);
+
+void print_location_config(const locationConfig &location);
+void print_server_configs(const std::vector<serverConfig> &servers);
+
+std::vector<serverConfig> parseServerconfig(std::string config_file_path);
 
 struct cgiConfig
 {
@@ -68,16 +80,7 @@ struct cgiConfig
     std::string SCRIPT_FILENAME;
     std::string SERVER_NAME;
     std::string PATH_INFO;
-
     // others
 };
-
-void print_strings(const std::vector<std::string> &values);
-void print_error_pages(const std::map<int, std::string> &pages);
-
-void print_location_config(const locationConfig &location);
-void print_server_configs(const std::vector<serverConfig> &servers);
-
-std::vector<serverConfig> parseServerconfig(std::string config_file_path);
 
 #endif
