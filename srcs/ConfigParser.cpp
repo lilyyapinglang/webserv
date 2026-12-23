@@ -4,7 +4,8 @@
 #include <sstream>
 #include <stack>
 #include <string>
-#include <unordered_map>
+#include <map>
+#include <cstdlib>
 
 enum status
 {
@@ -230,7 +231,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 {
 
     // std::ifstream file("./config/correct_config_exmaple");
-    std::ifstream file(config_file_path);
+    std::ifstream file(config_file_path.c_str());
     if (!file)
     {
         std::cout << "Unable to open file";

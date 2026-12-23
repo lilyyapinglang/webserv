@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <fstream>
 #include <sstream>
+#include <algorithm>
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
 std::map<std::string, std::string> init_mime_map()
@@ -95,7 +96,7 @@ std::vector<std::string> explode(const std::string &str, const char &ch)
 std::string get_error_path(std::string config_filepath)
 {
     // read config file
-    std::ifstream file(config_filepath);
+    std::ifstream file(config_filepath.c_str());
     // parse until error page line
     std::string line;
     std::string stub = "error_page";
@@ -183,7 +184,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
                 throw errno;
             }
 
-            std::ifstream file(file_path);
+            std::ifstream file(file_path.c_str());
             if (file.good())
             {
                 resp->status_code = 200;
@@ -208,14 +209,17 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             std::string text;
             char ch;
             int len = 0;
-            std::ifstream file_body(file_path);
+            std::ifstream file_body(file_path.c_str());
             while (file_body.get(ch))
             {
                 text += ch;
                 len++;
             }
             resp->body = text;
-            resp->headers["Content-Length"] = std::to_string(len);
+
+            std::ostringstream oss;
+            oss << len;
+            resp->headers["Content-Length"] = oss.str();
         }
 
         else if (request.method == "POST")

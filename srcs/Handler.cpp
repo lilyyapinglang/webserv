@@ -45,12 +45,10 @@ Accept: */
 
 */
 
-
-
 std::string read_file2str(std::string filePath)
 {
     // Open the file using ifstream
-    std::ifstream file(filePath);
+    std::ifstream file(filePath.c_str(), std::ifstream::in);
 
     // confirm file opening
     if (!file.is_open())
