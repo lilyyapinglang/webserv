@@ -34,9 +34,11 @@ struct locationConfig
     std::vector<std::string> index;
     int autoindex; // // -1 unset, 0 off, 1, on
     size_t client_max_body_size;
-    std::map<int, std::string> error_pages;
+    bool has_client_max_body_size;
+    std::map<int, std::string>
+        error_pages;
     // a default constructor
-    locationConfig() : redirect(0, ""), autoindex(0) {}
+    locationConfig() : redirect(0, ""), autoindex(-1), client_max_body_size(0), has_client_max_body_size(false) {}
 };
 
 struct serverConfig
@@ -55,7 +57,7 @@ struct serverConfig
     std::map<int, std::string> error_pages;
 
     // provide a default constructor
-    serverConfig() : host("0.0.0.0"), port(80), autoindex(0), client_max_body_size(1024 * 1024) {}
+    serverConfig() : host("0.0.0.0"), port(80), autoindex(-1), client_max_body_size(1024 * 1024) {}
     const locationConfig *matchLocation(const std::string &uri) const;
 };
 

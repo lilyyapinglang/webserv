@@ -69,51 +69,59 @@ int ft_isalldigit(std::string str)
 }
 
 // convert str to size1
-size_t str_ul(std::string size_str)
+bool parse_size(const std::string &size_str, size_t &result)
 {
+    if (size_str.empty())
+        return false;
     size_t len = size_str.size();
     char last_ch = size_str[len - 1];
     std::cout << last_ch << !ft_isdigit(last_ch) << (last_ch != 'm' && last_ch != 'M' && last_ch != 'k' && last_ch != 'K') << std::endl;
     if (!ft_isdigit(last_ch) && (last_ch != 'm' && last_ch != 'M' && last_ch != 'k' && last_ch != 'K'))
     {
         std::cout << "jaa" << std::endl;
-        return -1;
+        return false;
     }
     if (ft_isdigit(last_ch))
     {
         if (!ft_isalldigit(size_str))
         {
             std::cout << "fsdf" << std::endl;
-            return -1;
+            return false;
         }
         else
         {
             std::stringstream stream(size_str);
-            size_t output;
-            stream >> output;
-            return output;
+            // size_t output;
+            stream >> result;
+            return true;
         }
     }
     else if (last_ch == 'm' || last_ch == 'M' || last_ch == 'k' || last_ch == 'K')
     {
-        std::string remain = size_str.substr(0, len - 2);
-        if (!ft_isalldigit(remain))
-            return -1;
+        std::string remain = size_str.substr(0, len - 1);
+        if (remain.empty() || !ft_isalldigit(remain))
+            return false;
         else
         {
             std::stringstream stream(remain);
-            size_t output;
-            stream >> output;
+            // size_t output;
+            stream >> result;
             if (last_ch == 'm' || last_ch == 'M')
-                return output * 1024 * 1024;
+            {
+                result = result * 1024 * 1024;
+                return true;
+            }
             else if (last_ch == 'k' || last_ch == 'K')
-                return output * 1024;
+            {
+                result = result * 1024;
+                return true;
+            }
             else
-                return -1;
+                return false;
         }
     }
     else
-        return -1;
+        return false;
 }
 
 int try_to_add_server_directive(serverConfig &curr_server, std::string directive, std::vector<std::string> values)
@@ -149,7 +157,14 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         curr_server.index = values;
     // 1024”, “8k”, “1m,k or K, M OR m
     else if (directive == "client_max_body_size")
-        curr_server.client_max_body_size = str_ul(values[0]);
+    {
+        size_t result;
+        if (parse_size(values[0], result) == true)
+            curr_server.client_max_body_size = result;
+        else
+            return -1;
+    }
+
     else if (directive == "error_page")
     {
         int len = values.size();
@@ -166,7 +181,19 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         }
     }
     else if (directive == "autoindex")
-        curr_server.autoindex = (values[0] == "on") ? 1 : 0;
+    {
+        if (values[0] == "on")
+            curr_server.autoindex = 1;
+        else if (values[0] == "off")
+        {
+            curr_server.autoindex = 0;
+        }
+        else if (values[0] == "")
+            curr_server.autoindex = -1;
+        else
+            return -1;
+    }
+
     else
         return -1;
     return 0;
@@ -205,11 +232,33 @@ int try_to_add_location_directive(locationConfig &curr_location, std::string dir
     else if (directive == "index")
         curr_location.index = values;
     else if (directive == "client_max_body_size")
-        curr_location.client_max_body_size = str_ul(values[0]);
+    {
+        curr_location.has_client_max_body_size = true;
+        {
+            size_t result;
+            if (parse_size(values[0], result) == true)
+                curr_location.client_max_body_size = result;
+            else
+                return -1;
+        }
+    }
     else if (directive == "error_page")
         curr_location.error_pages[atoi(values[0].c_str())] = values[1];
     else if (directive == "autoindex")
-        curr_location.autoindex = (values[0] == "on") ? 1 : 0;
+    {
+        {
+            if (values[0] == "on")
+                curr_location.autoindex = 1;
+            else if (values[0] == "off")
+            {
+                curr_location.autoindex = 0;
+            }
+            else if (values[0] == "")
+                curr_location.autoindex = -1;
+            else
+                return -1;
+        }
+    }
     else if (directive == "allow_methods")
     {
         if (check_method_valid(values))
@@ -260,7 +309,7 @@ void print_location_config(const locationConfig &location)
     std::cout << "    root: " << location.root << std::endl;
     std::cout << "    index:";
     print_strings(location.index);
-    std::cout << "    autoindex: " << (location.autoindex ? "on" : "off") << std::endl;
+    std::cout << "    autoindex: " << location.autoindex << std::endl;
     std::cout << "    client_max_body_size: " << location.client_max_body_size << std::endl;
     std::cout << "    allow_methods:";
     print_strings(location.allow_methods);
@@ -284,7 +333,7 @@ void print_server_configs(const std::vector<serverConfig> &servers)
         std::cout << "  root: " << it->root << std::endl;
         std::cout << "  index:";
         print_strings(it->index);
-        std::cout << "  autoindex: " << (it->autoindex ? "on" : "off") << std::endl;
+        std::cout << "  autoindex: " << it->autoindex << std::endl;
         std::cout << "  client_max_body_size: " << it->client_max_body_size << std::endl;
         std::cout << "  error_page:" << std::endl;
         print_error_pages(it->error_pages);
@@ -442,7 +491,29 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
             }
             else if (*it == "}")
             {
+
                 std::cout << "the server block just ended" << std::endl;
+                // 把 server 的默认配置继承给未单独配置的 location
+                for (size_t i = 0; i < current_server_config.locations.size(); i++)
+                {
+                    locationConfig &loc = current_server_config.locations[i];
+                    if (loc.root.empty())
+                        loc.root = current_server_config.root;
+                    if (loc.index.empty())
+                        loc.index = current_server_config.index;
+                    if (loc.autoindex == -1)
+                        loc.autoindex = current_server_config.autoindex;
+                    if (loc.has_client_max_body_size == false)
+                        loc.client_max_body_size = current_server_config.client_max_body_size;
+
+                    // error pages
+                    // std::map<int, std::string> error_pages;
+                    for (std::map<int, std::string>::const_iterator it = current_server_config.error_pages.begin(); it != current_server_config.error_pages.end(); ++it)
+                    {
+                        if (loc.error_pages.find(it->first) == loc.error_pages.end())
+                            loc.error_pages[it->first] = it->second;
+                    }
+                }
                 //  save ServerConfig object to vector,
                 server_configs.push_back(current_server_config);
                 collect_status = OUTSIDE;
