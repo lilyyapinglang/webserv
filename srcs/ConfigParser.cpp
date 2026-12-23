@@ -6,6 +6,12 @@
 #include <string>
 #include <map>
 #include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <cerrno>
+#include <stack>
+#include <vector>
+#include <string>
 
 enum status
 {
@@ -45,6 +51,71 @@ int ft_ispath(std::string str)
     return 1;
 }
 
+int ft_isdigit(char ch)
+{
+    if (ch >= '0' && ch <= '9')
+        return 1;
+    return 0;
+}
+
+int ft_isalldigit(std::string str)
+{
+    for (size_t i = 0; i < str.size(); i++)
+    {
+        if (!ft_isdigit(str[i]))
+            return 0;
+    }
+    return 1;
+}
+
+// convert str to size1
+size_t str_ul(std::string size_str)
+{
+    size_t len = size_str.size();
+    char last_ch = size_str[len - 1];
+    std::cout << last_ch << !ft_isdigit(last_ch) << (last_ch != 'm' && last_ch != 'M' && last_ch != 'k' && last_ch != 'K') << std::endl;
+    if (!ft_isdigit(last_ch) && (last_ch != 'm' && last_ch != 'M' && last_ch != 'k' && last_ch != 'K'))
+    {
+        std::cout << "jaa" << std::endl;
+        return -1;
+    }
+    if (ft_isdigit(last_ch))
+    {
+        if (!ft_isalldigit(size_str))
+        {
+            std::cout << "fsdf" << std::endl;
+            return -1;
+        }
+        else
+        {
+            std::stringstream stream(size_str);
+            size_t output;
+            stream >> output;
+            return output;
+        }
+    }
+    else if (last_ch == 'm' || last_ch == 'M' || last_ch == 'k' || last_ch == 'K')
+    {
+        std::string remain = size_str.substr(0, len - 2);
+        if (!ft_isalldigit(remain))
+            return -1;
+        else
+        {
+            std::stringstream stream(remain);
+            size_t output;
+            stream >> output;
+            if (last_ch == 'm' || last_ch == 'M')
+                return output * 1024 * 1024;
+            else if (last_ch == 'k' || last_ch == 'K')
+                return output * 1024;
+            else
+                return -1;
+        }
+    }
+    else
+        return -1;
+}
+
 int try_to_add_server_directive(serverConfig &curr_server, std::string directive, std::vector<std::string> values)
 {
     /*
@@ -76,11 +147,9 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         curr_server.root = values[0];
     else if (directive == "index")
         curr_server.index = values;
+    // 1024”, “8k”, “1m,k or K, M OR m
     else if (directive == "client_max_body_size")
-    {
-        std::stringstream stream(values[0]);
-        stream >> curr_server.client_max_body_size;
-    }
+        curr_server.client_max_body_size = str_ul(values[0]);
     else if (directive == "error_page")
     {
         int len = values.size();
@@ -97,7 +166,7 @@ int try_to_add_server_directive(serverConfig &curr_server, std::string directive
         }
     }
     else if (directive == "autoindex")
-        curr_server.autoindex = (values[0] == "on");
+        curr_server.autoindex = (values[0] == "on") ? 1 : 0;
     else
         return -1;
     return 0;
@@ -136,14 +205,11 @@ int try_to_add_location_directive(locationConfig &curr_location, std::string dir
     else if (directive == "index")
         curr_location.index = values;
     else if (directive == "client_max_body_size")
-    {
-        std::stringstream stream(values[0]);
-        stream >> curr_location.client_max_body_size;
-    }
+        curr_location.client_max_body_size = str_ul(values[0]);
     else if (directive == "error_page")
         curr_location.error_pages[atoi(values[0].c_str())] = values[1];
     else if (directive == "autoindex")
-        curr_location.autoindex = (values[0] == "on");
+        curr_location.autoindex = (values[0] == "on") ? 1 : 0;
     else if (directive == "allow_methods")
     {
         if (check_method_valid(values))
@@ -227,28 +293,11 @@ void print_server_configs(const std::vector<serverConfig> &servers)
     }
 }
 
-std::vector<serverConfig> parseServerconfig(std::string config_file_path)
+std::vector<std::string> file2tokens(std::ifstream &file)
 {
-
-    // std::ifstream file("./config/correct_config_exmaple");
-    std::ifstream file(config_file_path.c_str());
-    if (!file)
-    {
-        std::cout << "Unable to open file";
-        throw errno;
-    }
-    std::stack<char> s;
     std::vector<std::string> tokens;
     char ch;
-    std::string searchServer = "server";
-    std::string searchLocation = "location";
-    // Read the file character by character
     std::string tmp;
-
-    // std::unordered_map<std::string, std::vector<std::string>> data;
-    std::vector<serverConfig> server_configs;
-    std::vector<locationConfig> location_configs;
-    std::vector<std::string> values;
     while (file.get(ch))
     {
 
@@ -303,6 +352,31 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
             }
         }
     }
+    return tokens;
+}
+
+std::vector<serverConfig> parseServerconfig(std::string config_file_path)
+{
+
+    // std::ifstream file("./config/correct_config_exmaple");
+    std::ifstream file(config_file_path.c_str());
+    if (!file)
+    {
+        std::cout << "Unable to open file";
+        throw errno;
+    }
+    std::stack<char> s;
+    std::vector<std::string> tokens = file2tokens(file);
+    // char ch;
+    std::string serverToken = "server";
+    std::string locationToken = "location";
+    // Read the file character by character
+    std::string tmp;
+
+    // std::unordered_map<std::string, std::vector<std::string>> data;
+    std::vector<serverConfig> server_configs;
+    std::vector<locationConfig> location_configs;
+    std::vector<std::string> values;
 
     std::cout << "end !\n";
 
@@ -320,24 +394,21 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
     locationConfig current_location_config;
 
     // iterate to collect serverconfig and location configs
-    // for (auto it = tokens.begin(); it != tokens.end(); ++it)
-    // for (std::string::const_iterator it = str.begin(); it != str.end(); it++)
-
     for (std::vector<std::string>::const_iterator it = tokens.begin(); it != tokens.end(); ++it)
     {
         if (collect_status == OUTSIDE)
-        // outside any block, only valid workd to expect is server
+        // outside any block, only valid word to expect is server
         // if anything else, throw error m
         // once see server, expect { and switch state to in_server
         {
-            if (*it == searchServer)
+            if (*it == serverToken)
             {
                 it++;
                 if (*it == "{")
                 {
                     current_server_config = serverConfig();
                     collect_status = IN_SERVER;
-                    // createa a serverconfig obhect;
+                    // createa a serverconfig object;
                 }
                 else
                     throw errno;
