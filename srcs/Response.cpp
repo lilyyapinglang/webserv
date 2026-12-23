@@ -155,34 +155,34 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             // std::string host = (it != request.headers.end()) ? it->second : "";
             // std::string file_path = host + request.path; // loc_matched.root + loc_matched.route
 
-            std::string file_path = root + loc_matched.route;
+            std::string file_path = root + request.path;
             std::cout
                 << "file path is " << file_path << std::endl;
 
             // check if it is directory ....
 
-            struct stat s;
-            if (stat(file_path.c_str(), &s) == 0)
-            {
-                if (s.st_mode & S_IFDIR)
-                {
-                    // it's a directory
-                    file_path = file_path + server_matched.index[0];
-                }
-                else if (s.st_mode & S_IFREG)
-                {
-                    // it's a file
-                }
-                else
-                {
-                    // something else
-                }
-            }
-            else
-            {
-                // error
-                throw errno;
-            }
+            // struct stat s;
+            // if (stat(file_path.c_str(), &s) == 0)
+            // {
+            //     if (s.st_mode & S_IFDIR)
+            //     {
+            //         // it's a directory
+            //         file_path = file_path + server_matched.index[0];
+            //     }
+            //     else if (s.st_mode & S_IFREG)
+            //     {
+            //         // it's a file
+            //     }
+            //     else
+            //     {
+            //         // something else
+            //     }
+            // }
+            // else
+            // {
+            //     // error
+            //     throw errno;
+            // }
 
             std::ifstream file(file_path.c_str());
             if (file.good())

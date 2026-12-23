@@ -34,6 +34,7 @@ int main()
     req1.version = "HTTP/1.1";
     req1.headers["Host"] = "example.com";
     req1.error_code = 0;
+
     HttpRequest req2;
     req2.method = "GET";
     req2.raw_uri = "/index2.html";

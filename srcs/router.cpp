@@ -105,13 +105,13 @@ locationConfig searchLoc(HttpRequest req, serverConfig server_matched)
     // iteraction through all location configs.
     std::vector<locationConfig> v = server_matched.locations;
     int numofchar_matched;
-    int max_char_matched;
+    int max_char_matched = 0;
     locationConfig matchedmaxLocation;
     for (std::vector<locationConfig>::const_iterator it = v.begin(); it != v.end(); ++it)
     {
         std::cout << (*it).route << std::endl;
         numofchar_matched = check_matched_length((*it).route, path);
-        if (max_char_matched > numofchar_matched)
+        if (numofchar_matched > max_char_matched)
         {
             max_char_matched = numofchar_matched;
             matchedmaxLocation = (*it);
