@@ -153,9 +153,10 @@ std::string generateDefaultErrorPage(int status_code, const std::string &status_
 std::string findErrorPage(int status_code, const std::string &status_msg, const locationConfig &loc_matched)
 {
     std::string file_path;
+    std::string text;
     // search for error page in server_config
     std::map<int, std::string>::const_iterator it = loc_matched.error_pages.find(status_code);
-    if (it != loc_matched.error_pages.end())
+    if (it != loc_matched.error_pages.end() && (text = readFile(file_path.c_str())) == "")
     {
 
         file_path = loc_matched.root + "/" + it->second;
