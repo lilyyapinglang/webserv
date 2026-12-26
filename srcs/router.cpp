@@ -11,8 +11,8 @@
 > Accept: xx
 >
 */
-// / vs /upload vs /upload/img.  , /upload/cat.png
-int check_matched_length(std::string loc_route, std::string search_path)
+// / vs /upload vs /upload/img.  req.path =  /upload/cat.png, /hss /up
+int check_matched_length(const std::string &loc_route, const std::string &search_path)
 {
     const char *route = loc_route.c_str();
     const char *path = search_path.c_str();
@@ -20,7 +20,7 @@ int check_matched_length(std::string loc_route, std::string search_path)
     int matched_chars = 0;
     while (*route && *path)
     {
-
+        // advance until route is finished or path is finished or in the middle they are different
         if (*route == *path)
         {
             route++;
@@ -31,9 +31,19 @@ int check_matched_length(std::string loc_route, std::string search_path)
             return -1;
     }
 
-    if (*route != '\0') // route is not finished but path is finished
+    // if route is not finished, but path is finished ,like route =/upload  path = /up
+    if (*route != '\0')
         return -1;
-    else if (loc_route[loc_route.size() - 1] == '/' || *path == '\0' || *path == '/')
+    // OK here route is finished but path is not finished, there are several possibilities
+    // route can be finished with / or just normal chars ?
+    // like route=/upload/ path =/upload/cat.png"
+    else if (!loc_route.empty() && loc_route[loc_route.size() - 1] == '/')
+        return matched_chars;
+    // like route = /upload path=/upload
+    else if (*path == '\0')
+        return matched_chars;
+    // like route = /upload, path = /upload/cat.png
+    else if (*path == '/')
         return matched_chars;
     else
         return -1;

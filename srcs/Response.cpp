@@ -132,9 +132,7 @@ std::string get_error_path(std::string config_filepath)
 
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
 {
-
     HttpResponse *resp = new HttpResponse();
-
     // look for host and port to get serverblock
     // then search for location block
     // then check methods
@@ -147,7 +145,6 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
     // if allowed method is empty or if the request method is in allowed method list
     if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
     {
-
         // try to execute method.
         // get , find file with root+path ;
         // post. write file to upload_store.....
