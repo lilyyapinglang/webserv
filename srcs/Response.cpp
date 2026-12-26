@@ -130,6 +130,42 @@ std::string get_error_path(std::string config_filepath)
     return "/default_error_404.html";
 }
 
+std::string readFile(const char *filename)
+{
+    std::ifstream ifs(filename, std::ios::binary);
+    if (!ifs)
+        return "";
+    std::stringstream buffer;
+    buffer << ifs.rdbuf();
+    return buffer.str();
+}
+
+std::string generateDefaultErrorPage(int status_code, const std::string &status_msg)
+{
+    std::ostringstream oss;
+    oss << "<!DOCTYPE html>\n"
+        << "<html><head><title>" << status_code << " " << status_msg << "</title></header></html>"
+        << "<body><center><h1>" << status_code << " " << status_msg << "</h1></center></body>"
+        << "<hr><center>webserv/1.0</center></body></html>\n";
+    return oss.str();
+}
+
+std::string findErrorPage(int status_code, const std::string &status_msg, const locationConfig &loc_matched)
+{
+    std::string file_path;
+    // search for error page in server_config
+    std::map<int, std::string>::const_iterator it = loc_matched.error_pages.find(status_code);
+    if (it != loc_matched.error_pages.end())
+    {
+
+        file_path = loc_matched.root + "/" + it->second;
+        std::cout << "error page file path is " << file_path << std::endl;
+        return readFile(file_path.c_str());
+    }
+    else
+        // if not found, generate defulat error page
+        return (generateDefaultErrorPage(status_code, status_msg));
+}
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
 {
     HttpResponse *resp = new HttpResponse();
@@ -137,10 +173,10 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
     // then search for location block
     // then check methods
     serverConfig server_matched = searchServer(request, serverConfigs, conn1);
-    std::cout << "matched server is !!! " << server_matched.host << std::endl;
+    std::cout << "-----matched server is !!! " << server_matched.host << std::endl;
 
     locationConfig loc_matched = searchLoc(request, server_matched);
-    std::cout << "matched route is !!! " << loc_matched.route << std::endl;
+    std::cout << "-----matched route is !!! " << loc_matched.route << std::endl;
 
     // if allowed method is empty or if the request method is in allowed method list
     if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
@@ -154,9 +190,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
 
             std::string file_path = loc_matched.root + request.path;
             std::cout << "file path is " << file_path << std::endl;
-
             // check if it is directory ....
-
             // struct stat s;
             // if (stat(file_path.c_str(), &s) == 0)
             // {
@@ -179,93 +213,69 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             //     // error
             //     throw errno;
             // }
-
             std::ifstream file(file_path.c_str(), std::ios::binary);
             if (file.good())
             {
+                resp->body = readFile(file_path.c_str());
                 resp->status_code = 200;
                 resp->response_msg = "OK";
+                resp->headers["Content-Type"] = getMIMEtypes(file_path);
             }
             else
             {
                 resp->status_code = 404;
                 resp->response_msg = "Not Found";
-                // search for error page in server_config
-                std::map<int, std::string>::const_iterator it = loc_matched.error_pages.find(resp->status_code);
-                if (it != loc_matched.error_pages.end())
-                    file_path = it->second;
-                else
-                // if not found, use defulat error page
-                {
-                    std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
-                    file_path = loc_matched.root + default_error_path;
-                }
-                std::cout << "error page file path is " << file_path << std::endl;
+                resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
             }
-
-            resp->headers["Content-Type"] = getMIMEtypes(file_path);
-            // Last-Modified: Thu, 17 Oct 2019 07:18:26 GMT ?
-            //  Content-Length: 1234? or Transfer-Encoding: chunked , never both
-
-            // write to body:
-            std::string text;
-            char ch;
-            int len = 0;
-            std::ifstream file_body(file_path.c_str());
-            while (file_body.get(ch))
-            {
-                text += ch;
-                len++;
-            }
-            resp->body = text;
-
-            std::ostringstream oss;
-            oss << len;
-            resp->headers["Content-Length"] = oss.str();
         }
-
         else if (request.method == "POST")
         {
             // check file size, check content-length ?
-            if (request.body.size() > server_matched.client_max_body_size)
+            if (request.body.size() > loc_matched.client_max_body_size)
             {
                 resp->status_code = 413;
                 resp->response_msg = "Payload Too Large";
+                resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
             }
-            // save file to disk with filename
-            std::string filename;
-            std::map<std::string, std::string>::const_iterator it = request.query_params.find("filename");
-            if (it != request.query_params.end())
-                filename = it->second;
             else
-                filename = "upload_" + currentDateTime();
-            std::string upload_path = loc_matched.upload_store;
-            std::cout << "save_path: " << upload_path << std::endl;
-            std::string upload_filepath = upload_path + "/" + filename;
-            // Create an ofstream object
-            // std::ofstream file;
-            std::ofstream outfile(upload_filepath.c_str(), std::ios::binary);
-
-            if (!outfile.is_open())
             {
-                // Return 500 Internal Server Error (or 403 if permission denied)
-                resp->status_code = 500;
-                resp->response_msg = "Internal Server Error";
+                // save file to disk with filename
+                std::string filename;
+                std::map<std::string, std::string>::const_iterator it = request.query_params.find("filename");
+                if (it != request.query_params.end())
+                    filename = it->second;
+                else
+                    filename = "upload_" + currentDateTime();
+                std::string upload_path = loc_matched.upload_store;
+                std::cout << "save_path: " << upload_path << std::endl;
+                std::string upload_filepath = upload_path + "/" + filename;
+                // Create an ofstream object
+                // std::ofstream file;
+                std::ofstream outfile(upload_filepath.c_str(), std::ios::binary);
+
+                if (!outfile.is_open())
+                {
+                    // Return 500 Internal Server Error (or 403 if permission denied)
+                    resp->status_code = 500;
+                    resp->response_msg = "Internal Server Error";
+                    resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                }
+                else
+                {
+                    outfile << request.body;
+                    outfile.close();
+
+                    resp->status_code = 201;
+                    resp->response_msg = "Created";
+                    resp->headers["Location"] = upload_filepath;
+                    std::cout << "uploaded file saved to: " << resp->headers["Location"] << std::endl;
+                }
             }
-
-            outfile << request.body;
-            outfile.close();
-
-            resp->status_code = 201;
-            resp->response_msg = "Created";
-            resp->headers["Location"] = loc_matched.route + "/" + filename;
-            std::cout << "uploaded file saved to: " << resp->headers["Location"] << std::endl;
         }
-
         else if (request.method == "DELETE")
         {
 
-            std::string total_path = loc_matched.route + "/" + request.path;
+            std::string total_path = loc_matched.root + "/" + request.path;
             // Remove the file named "myfile.txt"
 
             // Check if the file has been successfully removed
@@ -273,6 +283,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             {
                 resp->status_code = 404;
                 resp->response_msg = "Not found";
+                resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
             }
             else
             {
@@ -287,6 +298,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
         // method not allowed;
         resp->status_code = 405;
         resp->response_msg = "Method Not Allowed";
+        resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
     }
     resp->version = request.version;
     resp->headers["Date"] = currentDateTime();
@@ -310,6 +322,7 @@ Connection: keep-alive
 
 std::string resp2String(HttpResponse *resp)
 {
+    std::cout << "!!!!!------resp 2 string 2 send back-------- " << std::endl;
     std::string res = "";
     std::ostringstream oss;
     oss << resp->status_code;

@@ -356,7 +356,7 @@ std::vector<std::string> file2tokens(std::ifstream &file)
         // skip comments
         if (ch == '#')
         { // keep i++ until see \n
-            std::cout << "Collecting comments..........." << std::endl;
+          // std::cout << "Collecting comments..........." << std::endl;
             // read next one ;
             while (file.get(ch))
             {
@@ -370,7 +370,7 @@ std::vector<std::string> file2tokens(std::ifstream &file)
         // collect as tokens
         if (ch == '{' || ch == '}' || ch == ';')
         {
-            std::cout << "tokens: " << ch << std::endl;
+            // std::cout << "tokens: " << ch << std::endl;
             tokens.push_back(std::string() + ch);
             continue;
         }
@@ -380,8 +380,7 @@ std::vector<std::string> file2tokens(std::ifstream &file)
           // Push that temporary string into your vector.
             tmp = "";
             tmp += ch;
-            // std::cout << "1111 tmp is: " << tmp << std::endl;
-            std::cout << "collecting tokens....." << std::endl;
+            // std::cout << "collecting tokens....." << std::endl;
             while (file.get(ch))
             {
                 if (ft_isspace(ch))
@@ -427,7 +426,8 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
     std::vector<locationConfig> location_configs;
     std::vector<std::string> values;
 
-    std::cout << "end !\n";
+    std::cout << std::endl;
+    std::cout << "\n-------end !--------" << std::endl;
 
     // Iterating using iterators
     // for (auto it = tokens.begin(); it != tokens.end(); ++it)
@@ -436,7 +436,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
         std::cout << tokens[i] << " ";
     }
 
-    std::cout << std::endl;
+    std::cout << "----------tokens all collected---------------" << std::endl;
 
     status collect_status = OUTSIDE;
     serverConfig current_server_config;
@@ -542,7 +542,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 
                     values.push_back(value);
                     // single_server_config.data = data;
-                    std::cout << "Server directive collected : " << new_directive << ": " << value << std::endl;
+                    // std::cout << "Server directive collected : " << new_directive << ": " << value << std::endl;
                 }
                 if (try_to_add_server_directive(current_server_config, new_directive, values) == -1)
                     throw errno;
@@ -554,12 +554,12 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
         }
         else if (collect_status == IN_LOCATION)
         {
-            std::cout << "collect_status == IN_LOCATION " << std::endl;
+            // std::cout << "collect_status == IN_LOCATION " << std::endl;
             if (*it == "}")
             {
                 // location block just eneded,
                 //  save location config into current serverconfig
-                std::cout << "location block just eneded, !!!" << std::endl;
+                // std::cout << "location block just eneded, !!!" << std::endl;
                 current_server_config.locations.push_back(current_location_config);
                 collect_status = IN_SERVER;
             }
@@ -567,7 +567,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
             { // read words until hit ;
                 // save that directive to corrent locationconfig
                 // read word until hit;
-                std::cout << "collecting directives for location !!!" << std::endl;
+                // std::cout << "collecting directives for location !!!" << std::endl;
                 int i = 0;
                 while (*(it + i) != ";")
                     i++;
@@ -577,7 +577,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
                 // check if new_directive exsit in server config definition;
                 if (directives_allowed.find(new_directive) == directives_allowed.end() && new_directive != "return")
                 {
-                    std::cout << new_directive << " location directive not allowed; " << std::endl;
+                    // std::cout << new_directive << " location directive not allowed; " << std::endl;
                     throw errno; // unregnised directive, error
                 }
                 for (int j = 1; j < i; j++)
@@ -587,7 +587,7 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path)
 
                     values.push_back(value);
                     // single_server_config.data = data;
-                    std::cout << "location directive collected : " << new_directive << ": " << value << std::endl;
+                    // std::cout << "location directive collected : " << new_directive << ": " << value << std::endl;
                 }
                 if (try_to_add_location_directive(current_location_config, new_directive, values) == -1)
                 {

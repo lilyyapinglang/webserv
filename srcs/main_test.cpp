@@ -84,7 +84,7 @@ int main()
     req4.raw_uri = "/delete?filename=example.txt";
     req4.path = "/delete";
     req4.query_string = "filename=example.txt";
-    req3.version = "HTTP/1.1";
+    req4.version = "HTTP/1.1";
     req4.headers["Host"] = "example.com";
     req4.error_code = 0;
 
@@ -96,6 +96,8 @@ int main()
 
     // get serverconfig vectors
     std::vector<serverConfig> server_configs = parseServerconfig("./config/default.config");
+
+    std::cout << "------------server_configs all filled-------------" << std::endl;
 
     print_server_configs(server_configs);
 
