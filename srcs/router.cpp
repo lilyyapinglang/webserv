@@ -11,15 +11,16 @@
 > Accept: xx
 >
 */
-
+// / vs /upload vs /upload/img.  , /upload/cat.png
 int check_matched_length(std::string loc_route, std::string search_path)
 {
     const char *route = loc_route.c_str();
     const char *path = search_path.c_str();
 
     int matched_chars = 0;
-    while (*route || *path)
+    while (*route && *path)
     {
+
         if (*route == *path)
         {
             route++;
@@ -29,7 +30,13 @@ int check_matched_length(std::string loc_route, std::string search_path)
         else
             return -1;
     }
-    return matched_chars;
+
+    if (*route != '\0') // route is not finished but path is finished
+        return -1;
+    else if (loc_route[loc_route.size() - 1] == '/' || *path == '\0' || *path == '/')
+        return matched_chars;
+    else
+        return -1;
 }
 
 //  extracts hostname without ":port" and converts to lowercase
@@ -41,7 +48,9 @@ std::string extractHostname(const HttpRequest &request)
     if (it == request.headers.end())
         return "";
 
-    const std::string &hostHeader = it->second;
+    std::string hostHeader = it->second;
+    for (size_t i = 0; i < hostHeader.size(); i++)
+        std::tolower(static_cast<unsigned char>(hostHeader[i]));
     size_t colonPos = hostHeader.find(':');
     if (colonPos != std::string::npos)
         return hostHeader.substr(0, colonPos);
@@ -57,6 +66,8 @@ const serverConfig &searchServer(const HttpRequest &request, const std::vector<s
     // A block that is missing a port, and has an IP address of 111.111.111.111 will become 111.111.111.111:80.
     // When there is no IP address, a block with port 8888 will acquire the default IP address to append to create 0.0.0.0:8888.
     std::vector<const serverConfig *> candidates;
+    if (serverConfigs.empty())
+        throw std::runtime_error("serverConfigs is empty...");
     std::string target_host = extractHostname(request);
     for (std::vector<serverConfig>::const_iterator it = serverConfigs.begin(); it != serverConfigs.end(); ++it)
     {
@@ -98,12 +109,13 @@ const serverConfig &searchServer(const HttpRequest &request, const std::vector<s
     return *candidates[0];
 }
 
-locationConfig searchLoc(HttpRequest req, serverConfig server_matched)
+locationConfig searchLoc(const HttpRequest &req, const serverConfig &server_matched)
 {
     std::string path = req.path;
+    std::cout << "req.path is " << req.path << std::endl;
 
     // iteraction through all location configs.
-    std::vector<locationConfig> v = server_matched.locations;
+    const std::vector<locationConfig> &v = server_matched.locations;
     int numofchar_matched;
     int max_char_matched = 0;
     locationConfig matchedmaxLocation;

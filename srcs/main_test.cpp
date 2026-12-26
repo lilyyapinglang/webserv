@@ -67,7 +67,7 @@ int main()
     req3.raw_uri = "/uploads?filename=example.txt";
     req3.path = "/uploads";
     req3.query_string = "filename=example.txt";
-    // req3.query_params = {"filename" : "example.txt"};
+    req3.query_params["filename"] = "example.txt";
     req3.version = "HTTP/1.1";
     req3.headers["Host"] = "example.com";
     req3.headers["Content-Type"] = "text/plain";

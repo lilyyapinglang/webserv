@@ -27,19 +27,6 @@ std::map<std::string, std::string> init_mime_map()
     file_ext2mime[".ico"] = "image/x-icon";
     return file_ext2mime;
 }
-// Get the current date/time. The format is YYYY-MM-DD.HH:mm:ss
-const std::string currentDateTime()
-{
-    time_t now = time(0);
-    struct tm tstruct;
-    char buf[80];
-    tstruct = *localtime(&now);
-    // Visit http://en.cppreference.com/w/cpp/chrono/c/strftime
-    // for more information about the date/time format
-    strftime(buf, sizeof(buf), "%Y-%m-%d.%X", &tstruct);
-
-    return buf;
-}
 
 std::string getMIMEtypes(std::string file_path)
 {
@@ -57,6 +44,20 @@ std::string getMIMEtypes(std::string file_path)
         else
             return "application/octet-stream";
     }
+}
+
+// Get the current date/time. The format is YYYY-MM-DD.HH:mm:ss
+const std::string currentDateTime()
+{
+    time_t now = time(0);
+    struct tm tstruct;
+    char buf[80];
+    tstruct = *localtime(&now);
+    // Visit http://en.cppreference.com/w/cpp/chrono/c/strftime
+    // for more information about the date/time format
+    strftime(buf, sizeof(buf), "%Y-%m-%d.%X", &tstruct);
+
+    return buf;
 }
 
 // Source - https://stackoverflow.com/a/890229
@@ -138,10 +139,12 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
     // then search for location block
     // then check methods
     serverConfig server_matched = searchServer(request, serverConfigs, conn1);
+    std::cout << "matched server is !!! " << server_matched.host << std::endl;
+
     locationConfig loc_matched = searchLoc(request, server_matched);
     std::cout << "matched route is !!! " << loc_matched.route << std::endl;
-    std::string root = (loc_matched.root.empty()) ? server_matched.root : loc_matched.root;
 
+    // if allowed method is empty or if the request method is in allowed method list
     if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
     {
 
@@ -151,13 +154,9 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
         if (request.method == "GET")
         {
             // look for files
-            // std::map<std::string, std::string>::const_iterator it = request.headers.find("Host");
-            // std::string host = (it != request.headers.end()) ? it->second : "";
-            // std::string file_path = host + request.path; // loc_matched.root + loc_matched.route
 
-            std::string file_path = root + request.path;
-            std::cout
-                << "file path is " << file_path << std::endl;
+            std::string file_path = loc_matched.root + request.path;
+            std::cout << "file path is " << file_path << std::endl;
 
             // check if it is directory ....
 
@@ -184,7 +183,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             //     throw errno;
             // }
 
-            std::ifstream file(file_path.c_str());
+            std::ifstream file(file_path.c_str(), std::ios::binary);
             if (file.good())
             {
                 resp->status_code = 200;
@@ -195,17 +194,23 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
                 resp->status_code = 404;
                 resp->response_msg = "Not Found";
                 // search for error page in server_config
-                std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
-                file_path = root + default_error_path;
-                std::cout << "error file path is " << file_path << std::endl;
+                std::map<int, std::string>::const_iterator it = loc_matched.error_pages.find(resp->status_code);
+                if (it != loc_matched.error_pages.end())
+                    file_path = it->second;
+                else
+                // if not found, use defulat error page
+                {
+                    std::string default_error_path = get_error_path(SERVER_CONFIG_FILE_PATH);
+                    file_path = loc_matched.root + default_error_path;
+                }
+                std::cout << "error page file path is " << file_path << std::endl;
             }
-            resp->version = request.version;
-            resp->headers["Date"] = currentDateTime();
+
             resp->headers["Content-Type"] = getMIMEtypes(file_path);
             // Last-Modified: Thu, 17 Oct 2019 07:18:26 GMT ?
             //  Content-Length: 1234? or Transfer-Encoding: chunked , never both
-            //  Connection ?
-            // body
+
+            // write to body:
             std::string text;
             char ch;
             int len = 0;
@@ -225,11 +230,21 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
         else if (request.method == "POST")
         {
             // check file size, check content-length ?
+            if (request.body.size() > server_matched.client_max_body_size)
+            {
+                resp->status_code = 413;
+                resp->response_msg = "Payload Too Large";
+            }
             // save file to disk with filename
-            std::string filename = "example.txt";
-            std::string save_path = loc_matched.upload_store;
-            std::cout << "save_path: " << save_path << std::endl;
-            std::string upload_filepath = save_path + "/" + filename;
+            std::string filename;
+            std::map<std::string, std::string>::const_iterator it = request.query_params.find("filename");
+            if (it != request.query_params.end())
+                filename = it->second;
+            else
+                filename = "upload_" + currentDateTime();
+            std::string upload_path = loc_matched.upload_store;
+            std::cout << "save_path: " << upload_path << std::endl;
+            std::string upload_filepath = upload_path + "/" + filename;
             // Create an ofstream object
             // std::ofstream file;
             std::ofstream outfile(upload_filepath.c_str(), std::ios::binary);
@@ -240,30 +255,27 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
                 resp->status_code = 500;
                 resp->response_msg = "Internal Server Error";
             }
-            if (request.body.size() > server_matched.client_max_body_size)
-            {
-                resp->status_code = 413;
-                resp->response_msg = "Payload Too Large";
-            }
+
             outfile << request.body;
             outfile.close();
 
             resp->status_code = 201;
             resp->response_msg = "Created";
             resp->headers["Location"] = loc_matched.route + "/" + filename;
+            std::cout << "uploaded file saved to: " << resp->headers["Location"] << std::endl;
         }
+
         else if (request.method == "DELETE")
         {
-            std::string filename = "example.txt";
-            std::string save_path = loc_matched.upload_store;
-            std::string total_path = save_path + "/" + filename;
+
+            std::string total_path = loc_matched.route + "/" + request.path;
             // Remove the file named "myfile.txt"
-            int status = std::remove(total_path.c_str());
 
             // Check if the file has been successfully removed
-            if (status != 0)
+            if (std::remove(total_path.c_str()) != 0)
             {
-                perror("Error deleting file");
+                resp->status_code = 404;
+                resp->response_msg = "Not found";
             }
             else
             {
@@ -271,8 +283,6 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
                 resp->status_code = 204;
                 resp->response_msg = "No Content";
             }
-
-            // return 0;
         }
     }
     else
@@ -281,9 +291,14 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
         resp->status_code = 405;
         resp->response_msg = "Method Not Allowed";
     }
-
+    resp->version = request.version;
+    resp->headers["Date"] = currentDateTime();
+    std::ostringstream oss;
+    oss << resp->body.size();
+    resp->headers["Content-Length"] = oss.str();
     return resp;
 }
+
 /*
 HTTP/1.1 200 OK
 Server: webserv/1.0
@@ -295,6 +310,7 @@ Connection: keep-alive
 <!doctype html>...
 
 */
+
 std::string resp2String(HttpResponse *resp)
 {
     std::string res = "";
