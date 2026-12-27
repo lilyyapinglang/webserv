@@ -7,11 +7,13 @@
 #include <poll.h>
 
 #include "Listener.hpp"
+#include "../Config.hpp"
 
 class Server
 {
 public:
-    explicit Server(const std::vector<ListenAddress> &addrs);
+    Server(const std::vector<ListenAddress> &addrs,
+           const std::vector<serverConfig> &configs);
     ~Server();
 
     void    run();
@@ -40,6 +42,7 @@ private:
     std::vector<Listener *>     _listeners;
     std::vector<struct pollfd>  _pfds;
     std::map<int, FdInfo>       _fds;
+    std::vector<serverConfig>   _configs;
 };
 
 #endif

@@ -8,10 +8,13 @@ SRC_DIR		:= srcs
 OBJ_DIR		:= obj
 INC_DIR		:= includes
 
-# TODO: add Handler.cpp back when feat/http is merged
 SRCS		:= main.cpp \
 			   net/Listener.cpp \
-			   net/Server.cpp
+			   net/Server.cpp \
+			   ConfigParser.cpp \
+			   Response.cpp \
+			   router.cpp \
+			   Handler.cpp
 
 OBJS		:= $(addprefix $(OBJ_DIR)/, $(SRCS:.cpp=.o))
 DEPS		:= $(OBJS:.o=.d)

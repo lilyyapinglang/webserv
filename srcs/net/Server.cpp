@@ -1,4 +1,5 @@
 #include "../../includes/net/Server.hpp"
+#include "../../includes/Response.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -26,8 +27,9 @@ Server::FdInfo::FdInfo() : isListener(false), closing(false), out() {}
 
 Server::FdInfo::FdInfo(bool listener) : isListener(listener), closing(false), out() {}
 
-Server::Server(const std::vector<ListenAddress> &addrs)
-    : _listeners(openListeners(addrs)), _pfds(), _fds()
+Server::Server(const std::vector<ListenAddress> &addrs,
+               const std::vector<serverConfig> &configs)
+    : _listeners(openListeners(addrs)), _pfds(), _fds(), _configs(configs)
 {
 }
 
@@ -147,7 +149,26 @@ void Server::readFrom(int fd, FdInfo &info)
     if (n <= 0)
         info.closing = true;
     else
-        info.out.append(buffer, n);
+    {
+        // TEMP (test): ignore the bytes, answer a fixed request
+        HttpRequest req;                    // what the parser WILL produce (step 5)
+        req.method = "GET";
+        req.raw_uri = "/index.html";
+        req.path = "/index.html";
+        req.version = "HTTP/1.1";
+        req.headers["Host"] = "localhost";
+        req.error_code = 0;
+
+        ClientConnection conn;              // what the Client WILL fill (step 4)
+        conn.fd = fd;
+        conn.server_ip = "127.0.0.1";
+        conn.server_port = 8080;
+        conn.client_port = 0;
+
+        HttpResponse *resp = getHttpResponse(req, _configs, conn);
+        info.out += resp2String(resp);                        
+        delete resp;
+    }
 }
 
 void Server::writeTo(int fd, FdInfo &info)

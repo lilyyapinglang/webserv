@@ -3,29 +3,31 @@
 #include <vector>
 
 #include "../includes/net/Server.hpp"
+#include "../includes/Config.hpp"
 
-// set up server (parse config file) in main
-// listening for client request
-// parse chars into request
-// handle request
-// send back response
 int main(int ac, char **av)
 {
-    (void)ac;
-    (void)av;
+    const char *path = (ac > 1) ? av[1] : "config/default.config";
+
     try
     {
-        // TODO: replace with the addresses read from the config file
-        std::vector<ListenAddress> addrs;
-        addrs.push_back(ListenAddress("127.0.0.1", 8080));
-        addrs.push_back(ListenAddress("127.0.0.1", 8081));
+        std::vector<serverConfig> configs = parseServerconfig(path);
 
-        Server server(addrs);
+        std::vector<ListenAddress> addrs;
+        for (size_t i = 0; i < configs.size(); ++i)
+            addrs.push_back(ListenAddress(configs[i].host, configs[i].port));
+
+        Server server(addrs, configs);
         server.run();
     }
     catch (const std::exception &e)
     {
         std::cerr << "webserv: " << e.what() << std::endl;
+        return 1;
+    }
+    catch (...)
+    {
+        std::cerr << "webserv: invalid config file" << std::endl;
         return 1;
     }
     return 0;
