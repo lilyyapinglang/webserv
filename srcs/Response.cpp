@@ -5,10 +5,11 @@
 #include <sys/stat.h>
 #include <fstream>
 #include <sstream>
+#include <unistd.h>
 #include <algorithm>
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
-std::map<std::string, std::string> init_mime_map()
+static std::map<std::string, std::string> init_mime_map()
 {
     std::map<std::string, std::string> file_ext2mime;
     file_ext2mime[".html"] = "text/html";
@@ -130,14 +131,15 @@ std::string get_error_path(std::string config_filepath)
     return "/default_error_404.html";
 }
 
-std::string readFile(const char *filename)
+int readFile(const char *filename, std::string *str)
 {
     std::ifstream ifs(filename, std::ios::binary);
     if (!ifs)
-        return "";
+        return -1;
     std::stringstream buffer;
     buffer << ifs.rdbuf();
-    return buffer.str();
+    *str = buffer.str();
+    return 0;
 }
 
 std::string generateDefaultErrorPage(int status_code, const std::string &status_msg)
@@ -156,17 +158,23 @@ std::string findErrorPage(int status_code, const std::string &status_msg, const 
     std::string text;
     // search for error page in server_config
     std::map<int, std::string>::const_iterator it = loc_matched.error_pages.find(status_code);
-    if (it != loc_matched.error_pages.end() && (text = readFile(file_path.c_str())) == "")
+    if (it != loc_matched.error_pages.end() && readFile(file_path.c_str(), &text) != -1)
     {
-
         file_path = loc_matched.root + "/" + it->second;
         std::cout << "error page file path is " << file_path << std::endl;
-        return readFile(file_path.c_str());
+        return text;
     }
     else
         // if not found, generate defulat error page
         return (generateDefaultErrorPage(status_code, status_msg));
 }
+
+std::string getDirectoryList(std::string file_path)
+{
+    (void)file_path;
+    return "../\n 5ox.html \n defau;t.html \n footer.html\n";
+}
+
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
 {
     HttpResponse *resp = new HttpResponse();
@@ -178,6 +186,8 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
 
     locationConfig loc_matched = searchLoc(request, server_matched);
     std::cout << "-----matched route is !!! " << loc_matched.route << std::endl;
+
+    // TODO: need to check redirect  first , and returns immedaitely
 
     // if allowed method is empty or if the request method is in allowed method list
     if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
@@ -192,41 +202,110 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
             std::string file_path = loc_matched.root + request.path;
             std::cout << "file path is " << file_path << std::endl;
             // check if it is directory ....
-            // struct stat s;
-            // if (stat(file_path.c_str(), &s) == 0)
-            // {
-            //     if (s.st_mode & S_IFDIR)
-            //     {
-            //         // it's a directory
-            //         file_path = file_path + server_matched.index[0];
-            //     }
-            //     else if (s.st_mode & S_IFREG)
-            //     {
-            //         // it's a file
-            //     }
-            //     else
-            //     {
-            //         // something else
-            //     }
-            // }
-            // else
-            // {
-            //     // error
-            //     throw errno;
-            // }
-            std::ifstream file(file_path.c_str(), std::ios::binary);
-            if (file.good())
+            struct stat s;
+            if (stat(file_path.c_str(), &s) == 0) // exist ?
             {
-                resp->body = readFile(file_path.c_str());
-                resp->status_code = 200;
-                resp->response_msg = "OK";
-                resp->headers["Content-Type"] = getMIMEtypes(file_path);
+                if (s.st_mode & S_IFDIR)
+                {
+                    // it's a directory
+                    // if it ends without /, return 301 or 302
+                    if (!file_path.empty() && file_path[file_path.size() - 1] != '/')
+                    {
+                        resp->status_code = 301;
+                        resp->response_msg = "Moved Permanently";
+                        resp->headers["Location"] = request.path + '/';
+                        return resp;
+                    }
+                    else if (file_path[file_path.size() - 1] == '/')
+                    {
+                        // look for index files
+                        // index = empty
+                        if (loc_matched.index.empty())
+                        {
+                            if (loc_matched.autoindex == 0 || loc_matched.autoindex == -1) // off
+                            {
+                                resp->status_code = 403;
+                                resp->response_msg = "Forbidden";
+                            }
+                            else // autoindex = on
+                            {
+                                resp->status_code = 200;
+                                resp->response_msg = "OK";
+                                resp->body = getDirectoryList(file_path);
+                            }
+                        }
+                        else // indeix !=empty
+                        {
+                            for (size_t i = 0; i < loc_matched.index.size(); i++)
+                            {
+                                // try to access
+                                std::string index_file_path = file_path + loc_matched.index[i];
+                                std::cout << "index file path is: " << index_file_path << std::endl;
+                                std::string res;
+                                if (readFile(index_file_path.c_str(), &res) == 0)
+                                {
+                                    resp->body = res;
+                                    resp->status_code = 200;
+                                    resp->response_msg = "OK";
+                                    resp->headers["Content-Type"] = getMIMEtypes(file_path);
+                                    break;
+                                }
+                                else
+                                {
+                                    resp->status_code = 404;
+                                    resp->response_msg = "Not Found";
+                                    resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                                }
+                            }
+                        }
+                    }
+                }
+                else if (s.st_mode & S_IFREG)
+                {
+                    // it's a file,
+                    // get the file
+                    std::string res;
+                    // 检查文件是否存在
+                    if (access(file_path.c_str(), F_OK) != 0)
+                    {
+                        resp->status_code = 404;
+                        resp->response_msg = "Not Found";
+                        resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                    }
+                    // 检查读权限
+                    else if (access(file_path.c_str(), R_OK) == 0 && readFile(file_path.c_str(), &res) == 0)
+                    {
+                        resp->body = res;
+                        resp->status_code = 200;
+                        resp->response_msg = "OK";
+                        resp->headers["Content-Type"] = getMIMEtypes(file_path);
+                    }
+                    else
+                    {
+                        resp->status_code = 403;
+                        resp->response_msg = "Forbidden";
+                        resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                    }
+                }
+                else
+                {
+                    // something else
+                    std::cout << "not a direcoty and not a file" << std::endl;
+                    resp->status_code = 404;
+                    resp->response_msg = "Not Found";
+                    resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                    // return resp;
+                }
             }
             else
             {
-                resp->status_code = 404;
-                resp->response_msg = "Not Found";
+                // error
+                std::cout << "i'm herereee file path does not exit " << std::endl;
+                resp->status_code = 400;
+                resp->response_msg = "Bad request";
                 resp->body = findErrorPage(resp->status_code, resp->response_msg, loc_matched);
+                // return resp;
+                //  throw errno;
             }
         }
         else if (request.method == "POST")
