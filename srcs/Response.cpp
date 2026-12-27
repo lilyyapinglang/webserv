@@ -144,7 +144,7 @@ std::string generateDefaultErrorPage(int status_code, const std::string &status_
 {
     std::ostringstream oss;
     oss << "<!DOCTYPE html>\n"
-        << "<html><head><title>" << status_code << " " << status_msg << "</title></header></html>"
+        << "<html><head><title>" << status_code << " " << status_msg << "</title></head>"
         << "<body><center><h1>" << status_code << " " << status_msg << "</h1></center></body>"
         << "<hr><center>webserv/1.0</center></body></html>\n";
     return oss.str();
