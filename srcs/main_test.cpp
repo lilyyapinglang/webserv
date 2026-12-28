@@ -105,6 +105,32 @@ int main()
     req5.headers["Host"] = "example.com";
     req5.error_code = 0;
 
+    // test get cgi
+    HttpRequest req6;
+    req6.method = "GET";
+    req6.raw_uri = "/cgi-bin/test.py?name=42&campus=paris";
+    req6.path = "/cgi-bin/test.py";
+    req6.query_string = "name=42&campus=paris"; // mapped directly to QUERY_STRING
+    req6.body = "";
+    req6.version = "HTTP/1.1";
+    req6.headers["Host"] = "example.com";
+    req6.error_code = 0;
+
+    // test post cgi
+    HttpRequest req7;
+    req7.method = "POST";
+    req7.raw_uri = "/cgi-bin/submit.py";
+    req7.path = "/cgi-bin/submit.py";
+    req7.query_string = ""; // mapped directly to QUERY_STRING
+    req7.body = "user=alice&score=100";
+    req7.version = "HTTP/1.1";
+    req7.headers["Host"] = "example.com";
+    req7.headers["Content-Type"] = "application/x-www-form-urlencoded";
+    req7.headers["Content-Length"] = req7.body.size();
+    req7.error_code = 0;
+
+    // test multipart upload
+
     // let's assume req only have raw bytes
 
     // get serverconfig vectors
@@ -116,8 +142,8 @@ int main()
 
     std::cout << "------------sending back resposne-------------" << std::endl;
 
-    HttpRequest tests[] = {req1, req2, req3, req4, req5};
-    for (int i = 0; i < 5; ++i)
+    HttpRequest tests[] = {req1, req2, req3, req4, req5, req6, req7};
+    for (int i = 0; i < 7; ++i)
     {
         std::cout << "------------ Test " << (i + 1) << " (" << tests[i].method << " " << tests[i].path << ") -------------\n";
         HttpResponse *resp_p = getHttpResponse(tests[i], server_configs, conn1);
