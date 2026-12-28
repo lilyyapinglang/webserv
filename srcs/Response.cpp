@@ -7,6 +7,8 @@
 #include <sstream>
 #include <unistd.h>
 #include <algorithm>
+#include <dirent.h>
+
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
 static std::map<std::string, std::string> init_mime_map()
@@ -171,8 +173,17 @@ std::string findErrorPage(int status_code, const std::string &status_msg, const 
 
 std::string getDirectoryList(std::string file_path)
 {
-    (void)file_path;
-    return "../\n 5ox.html \n defau;t.html \n footer.html\n";
+    // return "../\n 5ox.html \n defau;t.html \n footer.html\n";
+    DIR *dirp = opendir(file_path.c_str());
+    if (dirp == NULL)
+        return ""; // error
+    dirent *dp;
+    while ((dp = readdir(dirp)) != NULL)
+    {
+        std::cout << dp->d_name << std::endl;
+    }
+    closedir(dirp);
+    return ("haha ");
 }
 
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
