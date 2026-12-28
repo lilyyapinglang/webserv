@@ -231,6 +231,40 @@ std::string getDirectoryList(std::string file_path, std::string req_path)
     return oss.str();
 }
 
+std::string cgiExetention(std::string req_path, std::map<std::string, std::string> cgi_pass)
+{
+    /*
+    潜在的子串误判：req_path.find(suffix) 只找第一次出现的位置。
+    如果路径是 /cgi-bin/test.py.bak，或者 /cgi-bin/my.py_folder/script.py，只找一次会错位。
+    */
+    // check if req_bath contains registered scirpt type and then followed by/
+    for (std::map<std::string, std::string>::const_iterator it = cgi_pass.begin(); it != cgi_pass.end(); it++)
+    {
+        std::string suffix = it->first;
+        // std::cout << "suffix is " << suffix << std::endl;
+        std::string script_path;
+        std::string path_info;
+        size_t pos = req_path.find(suffix);
+        if (pos != std::string::npos) // if find .py
+        {
+            if (pos + suffix.length() == req_path.length()) // end
+            {
+                script_path = req_path;
+                return it->first;
+            }
+            else if (req_path.at(pos + suffix.length()) == '/') // not end
+            {
+                script_path = req_path.substr(0, pos);
+                path_info = req_path.substr(pos, req_path.length());
+                return it->first;
+            }
+            // not script , go to file
+        }
+        // not script, go to file
+    }
+    return "";
+}
+
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
 {
     HttpResponse *resp = new HttpResponse();
@@ -244,6 +278,41 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
     std::cout << "-----matched route is !!! " << loc_matched.route << std::endl;
 
     // TODO: need to check redirect  first , and returns immedaitely
+
+    // check if the path is a script:
+    std::string extension = cgiExetention(request.path, loc_matched.cgi_pass);
+    if (!extension.empty())
+    {
+        // is cgi script
+        std::cout << "this is a cgi script" << std::endl;
+        std::string intrepreter = loc_matched.cgi_pass[extension];
+        // 执行 fork() + execve()，设置 SCRIPT_NAME, SCRIPT_FILENAME, PATH_INFO 等环境变量
+        pid_t pid = fork();
+        if (pid == 0)
+        {
+            char arg0[] = "python"; // hello
+            char arg1[] = "./var/www/cgi_bin/test.py";
+            char *argv[] = {arg0, arg1, NULL};
+
+            char env0[] = "PATH=/bin:/usr/bin";
+            char *envp[] = {env0, NULL};
+            // execve("/bin/echo", argv, envp);
+            execve(intrepreter.c_str(), argv, envp);
+            perror("execve");
+            _exit(127);
+        }
+        if (pid > 0)
+        {
+            waitpid(pid, NULL, 0);
+        }
+        return 0;
+    }
+    // go execpath
+    else
+    {
+        std::cout << "this is not a cgi script" << std::endl;
+    }
+    // go static file search path;
 
     // if allowed method is empty or if the request method is in allowed method list
     if (loc_matched.allow_methods.empty() || (std::find(loc_matched.allow_methods.begin(), loc_matched.allow_methods.end(), request.method) != loc_matched.allow_methods.end()))
