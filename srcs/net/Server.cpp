@@ -12,8 +12,8 @@
 
 namespace
 {
-    const int       POLL_TIMEOUT_MS = 1000;
-    const size_t    BUFFER_SIZE = 16384;
+    const int POLL_TIMEOUT_MS = 1000;
+    const size_t BUFFER_SIZE = 16384;
 
     volatile sig_atomic_t g_running = 1;
 }
@@ -108,7 +108,7 @@ void Server::handleEvent(int fd, short revents)
             writeTo(fd, info);
         else if (revents & POLLIN)
             readFrom(fd, info);
-        else 
+        else
             info.closing = true;
     }
     catch (const std::exception &e)
@@ -143,30 +143,39 @@ void Server::acceptClient(int listenFd)
 
 void Server::readFrom(int fd, FdInfo &info)
 {
-    char            buffer[BUFFER_SIZE];
-    const ssize_t   n = recv(fd, buffer, sizeof(buffer), 0);
+    char buffer[BUFFER_SIZE];
+    const ssize_t n = recv(fd, buffer, sizeof(buffer), 0);
 
     if (n <= 0)
         info.closing = true;
     else
     {
         // TEMP (test): ignore the bytes, answer a fixed request
-        HttpRequest req;                    // what the parser WILL produce (step 5)
+        // HttpRequest req; // what the parser WILL produce (step 5)
+        // req.method = "GET";
+        // req.raw_uri = "/index.html";
+        // req.path = "/index.html";
+        // req.version = "HTTP/1.1";
+        // req.headers["Host"] = "localhost";
+        // req.error_code = 0;
+
+        // test for autoindex
+        HttpRequest req;
         req.method = "GET";
-        req.raw_uri = "/index.html";
-        req.path = "/index.html";
+        req.raw_uri = "/uploads";
+        req.path = "/uploads";
         req.version = "HTTP/1.1";
         req.headers["Host"] = "localhost";
         req.error_code = 0;
 
-        ClientConnection conn;              // what the Client WILL fill (step 4)
+        ClientConnection conn; // what the Client WILL fill (step 4)
         conn.fd = fd;
         conn.server_ip = "127.0.0.1";
         conn.server_port = 8080;
         conn.client_port = 0;
 
         HttpResponse *resp = getHttpResponse(req, _configs, conn);
-        info.out += resp2String(resp);                        
+        info.out += resp2String(resp);
         delete resp;
     }
 }
@@ -187,8 +196,8 @@ void Server::updateFds()
 
     while (i < _pfds.size())
     {
-        const int       fd = _pfds[i].fd;
-        const FdInfo    &info = _fds[fd];
+        const int fd = _pfds[i].fd;
+        const FdInfo &info = _fds[fd];
 
         if (info.closing)
         {

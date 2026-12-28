@@ -19,6 +19,13 @@ ClientConnection createFakeConnection(
     return conn;
 }
 
+#include <fstream>
+void saveHtml(const std::string &body, const std::string &path)
+{
+    std::ofstream file(path.c_str(), std::ios::out | std::ios::binary);
+    if (file)
+        file.write(body.data(), body.size());
+}
 int main()
 {
     std::string resp_str;
@@ -88,9 +95,15 @@ int main()
     req4.headers["Host"] = "example.com";
     req4.error_code = 0;
 
-    // HttpRequest req5 = {"PUT", "/delete?filename=example.txt", "HTTP/1.1"};
-    // req5.headers["Host"] = "example.com";
-    // req5.error_code = 0;
+    // test autoindex
+    HttpRequest req5;
+    req5.method = "GET";
+    req5.raw_uri = "/";
+    req5.path = "/";
+    req5.query_string = "";
+    req5.version = "HTTP/1.1";
+    req5.headers["Host"] = "example.com";
+    req5.error_code = 0;
 
     // let's assume req only have raw bytes
 
@@ -103,11 +116,12 @@ int main()
 
     std::cout << "------------sending back resposne-------------" << std::endl;
 
-    HttpRequest tests[] = {req1, req2, req3, req4};
-    for (int i = 0; i < 4; ++i)
+    HttpRequest tests[] = {req1, req2, req3, req4, req5};
+    for (int i = 0; i < 5; ++i)
     {
         std::cout << "------------ Test " << (i + 1) << " (" << tests[i].method << " " << tests[i].path << ") -------------\n";
         HttpResponse *resp_p = getHttpResponse(tests[i], server_configs, conn1);
+        saveHtml(resp_p->body, "webserve-response.html");
         std::cout << resp2String(resp_p) << "\n";
         delete resp_p;
     }
