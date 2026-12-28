@@ -171,19 +171,64 @@ std::string findErrorPage(int status_code, const std::string &status_msg, const 
         return (generateDefaultErrorPage(status_code, status_msg));
 }
 
-std::string getDirectoryList(std::string file_path)
+std::string getDirectoryList(std::string file_path, std::string req_path)
 {
     // return "../\n 5ox.html \n defau;t.html \n footer.html\n";
+    std::ostringstream oss;
+
     DIR *dirp = opendir(file_path.c_str());
     if (dirp == NULL)
         return ""; // error
+    oss << "<!DOCTYPE html>\n"
+        << "<html><head><title>" << "Index of" << " " << req_path << "</title></head>"
+        << "<body><h1>" << "Index of" << " " << req_path << "</h1>"
+        << "<hr>"
+        << "<table cellpadding= \"4\" >";
     dirent *dp;
     while ((dp = readdir(dirp)) != NULL)
     {
         std::cout << dp->d_name << std::endl;
+        if (dp->d_type == DT_DIR)
+        {
+            if (std::strcmp(dp->d_name, ".") == 0)
+                continue;
+            else
+            {
+
+                // oss << "<a href>" << dp->d_name << "/" << "</a>\n";
+                oss << "<td><a href = " << dp->d_name << "/" << ">" << dp->d_name << "/" << "</a></td>"
+                    << " <td>-</td>"
+                    << "<td align=\"right\">-</td>";
+            }
+        }
+        else if (dp->d_type == DT_REG)
+        {
+            // oss << "<a href>" << dp->d_name << "</a>";
+            struct stat s;
+            std::cout << file_path + dp->d_name << std::endl;
+            if (stat((file_path + dp->d_name).c_str(), &s) == 0) // exist ?
+            {
+                // oss << "  size!! ";  //<< st_mtimespec;
+                // oss << "  time !! "; //<< st_size;
+                oss << "<td><a href = " << dp->d_name << "/" << ">" << dp->d_name << "/" << "</a></td>"
+                    << " <td align=\"left\">size!!</td>"
+                    << "<td align=\"right\">time !!</td>";
+            }
+        }
+        else if (dp->d_type == DT_LNK)
+        {
+            // 看目标：用 stat() 追踪，目标有效则显示，死链则忽略?
+        }
+        else if (dp->d_type == DT_UNKNOWN)
+        {
+            // 降级检查：改用 stat() 的 st_mode 判断
+        }
+        oss << "<tr>";
     }
     closedir(dirp);
-    return ("haha ");
+    oss << "</table>";
+    oss << "<hr><center>webserv/1.0</center></body></html>\n";
+    return oss.str();
 }
 
 HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConfig> serverConfigs, ClientConnection conn1)
@@ -242,7 +287,7 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
                             {
                                 resp->status_code = 200;
                                 resp->response_msg = "OK";
-                                resp->body = getDirectoryList(file_path);
+                                resp->body = getDirectoryList(file_path, request.path);
                             }
                         }
                         else // indeix !=empty

@@ -45,7 +45,7 @@ debug:
 	$(MAKE) fclean
 	$(MAKE) all EXTRA_FLAGS="-g3 -fsanitize=address,undefined"
 
-test-response: response_test
+test: response_test
 
 response_test: $(TEST_RESPONSE_OBJS)
 	$(CXX) $(CXXFLAGS) $(TEST_RESPONSE_OBJS) -o $@
