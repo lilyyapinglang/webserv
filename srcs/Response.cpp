@@ -210,9 +210,11 @@ std::string getDirectoryList(std::string file_path, std::string req_path)
             {
                 // oss << "  size!! ";  //<< st_mtimespec;
                 // oss << "  time !! "; //<< st_size;
-                oss << "<td><a href = " << dp->d_name << "/" << ">" << dp->d_name << "/" << "</a></td>"
-                    << " <td align=\"left\">size!!</td>"
-                    << "<td align=\"right\">time !!</td>";
+                time_t modi_time = s.st_mtimespec.tv_sec;
+                oss
+                    << "<td><a href = " << dp->d_name << "/" << ">" << dp->d_name << "/" << "</a></td>"
+                    << "<td align=\"right\">" << std::ctime(&modi_time) << "</td>"
+                    << " <td align=\"left\">" << s.st_size << "</td>";
             }
         }
         else if (dp->d_type == DT_LNK)
