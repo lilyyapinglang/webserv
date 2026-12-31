@@ -3,11 +3,14 @@
 #include "../includes/Router.hpp"
 #include <iostream>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <fstream>
 #include <sstream>
 #include <unistd.h>
 #include <algorithm>
 #include <dirent.h>
+#include <cstring>
+
 
 #define SERVER_CONFIG_FILE_PATH "./config/subject_required_config"
 
@@ -279,31 +282,112 @@ HttpResponse *getHttpResponse(const HttpRequest &request, std::vector<serverConf
 
     // TODO: need to check redirect  first , and returns immedaitely
 
-    // check if the path is a script:
+    // check if the path is a script match:
     std::string extension = cgiExetention(request.path, loc_matched.cgi_pass);
+    // 确认目标脚本文件存在（access(path, F_OK)）且具有可执行权限（access(path, X_OK)），否则直接返回 404 Not Found 或 403 Forbidden
     if (!extension.empty())
     {
         // is cgi script
         std::cout << "this is a cgi script" << std::endl;
         std::string intrepreter = loc_matched.cgi_pass[extension];
+
+        //script_dir = "./var/www/cgi_bin", script_name = "test.py"
+        std::string script_dir = getDirectory(full_script_path);
+        std::string script_name = getFilfName(full_script_path);
         // 执行 fork() + execve()，设置 SCRIPT_NAME, SCRIPT_FILENAME, PATH_INFO 等环境变量
-        pid_t pid = fork();
-        if (pid == 0)
+        #define READ 0
+        #define WRITE 1
+        int pipe_in[2]; // parent process write -> child process read (stdin)
+        int pipe_out[2]; // child process write- > parent process read (stdout)
+        pipe(pipe_in);
+        pipe(pipe_out);
+        pid_t pid = fork(); 
+        if (pid == 0) //child process 
         {
-            char arg0[] = "python"; // hello
-            char arg1[] = "./var/www/cgi_bin/test.py";
+            //switch current working direcotory to the direcotor where there is cgi script
+            chdir();
+            if(chdir(script_dir.ctr())<0)
+            {
+                perror("chdir");
+                _exit(1);
+            }
+            //redirect 
+            // Close STDIN_FILENO, let fd->STDIN_FILENO point to pipe_in[READ]
+            dup2(pipe_in[READ], STDIN_FILENO);
+            //close STDOUT_FILENO, let fd-> STDOUT_FILENO , point to pipe_out[WRITE]
+            dup2(pipe_out[WRITE],STDOUT_FILENO);
+           // closed rongyu pipe ends
+            close(pipe_in[READ]);
+            close(pipe_in[READ]);
+            close(pipe_out[WRITE]);
+            close(pipe_out[WRITE])
+            //close other sockets ? close server_fd and client_fd inheriated from parent process
+
+            char arg0[] = "python"; // interpreter.c_str()
+            //char arg1[] = "./var/www/cgi_bin/test.py"; 
+            char arg1[] = "test.py"; // script_name.c_str()
             char *argv[] = {arg0, arg1, NULL};
 
-            char env0[] = "PATH=/bin:/usr/bin";
-            char *envp[] = {env0, NULL};
+            // char env0[] = "PATH=/bin:/usr/bin";
+            
+            // char *envp[] = {env0, NULL};
+            std::vectors<std::string> env_strs;
+            env_strs.pushback("REQUEST METHOD="+request.method);
+            env_strs.pushback("QUERY_STRING="+request.query);
+            env_strs.pushback("SCRIPT_FILENAME="+script_name);
+            env_strs.pushback("SERVER_PROTOCOL=HTTP/1.1");
+            //....
+            if(!request.body.empty())
+            {
+                // push back content bodya lenght;
+                std::ostringstream oss;
+                oss<<request.body.length();
+                env_strs.push_back("CONTENT_LENGTH="+oss.str());
+            }
+
+            std::vectors<char *> envp;
+            for (size_t i=0; i< env_strs.size();++i)
+            {
+                envp.push_back(const_char<char *>(env_str[i].c_str()));
+            }
+            envp.push_back(NULL);
+
             // execve("/bin/echo", argv, envp);
-            execve(intrepreter.c_str(), argv, envp);
+            execve(intrepreter.c_str(), argv, &envp[0]);
             perror("execve");
             _exit(127);
         }
         if (pid > 0)
         {
-            waitpid(pid, NULL, 0);
+            // in parrent process 
+            // close unnessary ends
+            close(pipe_in[READ]);
+            close(pipe_out[WRITE]);
+            if(requst.method =="POST" && !request.body.empty())
+            {
+                //write request body into pipe_in[1]
+                size_t len=request.body.length();
+                size i=0;
+                write(pipe_in[WRITE], request.body.c_str(),len);
+            }
+
+            close(pipe_in[WRITE]);
+            std::string cgi_output;
+            char buffer[4096];
+            ssize_t bytes_read;
+            // read cgi output from pipeout read end 
+            while((bytes_read=read(pipe_out[READ],buffer,sizeof(buf)-1))>0)
+            {
+                buffer[bytes_read]='\0';
+                cgi_output+=buffer;
+            }
+            close(pipe_out[READ]);
+            
+            int status;
+            waitpid(pid, &status, 0);
+
+            //todo: parse cgi_output (split header and body, construct httpresponse)
+             std::cout << "CGIT OUTPUT: " <<cgi_output<< std::endl;
         }
         return 0;
     }

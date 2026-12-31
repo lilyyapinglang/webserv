@@ -72,17 +72,17 @@ std::vector<serverConfig> parseServerconfig(std::string config_file_path);
 
 struct cgiConfig
 {
-    std::string REQUEST_METHOD;
-    std::string SCRIPT_NAME;
-    std::string QUERY_STRING;
-    std::string SERVER_PROTOCOL;
+    std::string REQUEST_METHOD; //GET / POST/DELETE
+    std::string SCRIPT_NAME; // /cgi-bin/login.py
+    std::string QUERY_STRING; // after? , user=alice&id=123
+    std::string SERVER_PROTOCOL; //HTTP/1.1
     std::string HTTP_HOST;
-    std::string CONTENT_TYPE;
-    std::string CONTENT_LENGTH;
-    std::string SCRIPT_FILENAME;
+    std::string CONTENT_TYPE; // 请求体的 MIME 类型 application/x-www-form-urlencoded
+    std::string CONTENT_LENGTH; //请求体（Body）的字节长度（POST 必填）
+    std::string SCRIPT_FILENAME; //CGI 脚本的绝对路径（PHP-CGI 等必需）/var/www/cgi-bin/login.py
     std::string SERVER_NAME;
-    std::string PATH_INFO;
-    // others
+    std::string PATH_INFO; ///extra/path
+    // others HTTP_*
 };
 
 #endif
