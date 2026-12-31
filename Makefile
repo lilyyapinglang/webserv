@@ -14,6 +14,7 @@ TEST_RESPONSE_OBJS :=$(addprefix $(OBJ_DIR)/test_, $(TEST_RESPONSE_SRCS:.cpp=.o)
 SRCS		:= main.cpp \
 			   net/Listener.cpp \
 			   net/Server.cpp \
+			   net/Client.cpp \
 			   ConfigParser.cpp \
 			   Response.cpp \
 			   router.cpp \

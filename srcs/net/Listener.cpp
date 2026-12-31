@@ -40,19 +40,17 @@ ListenAddress::ListenAddress() : host(), port(0) {}
 ListenAddress::ListenAddress(const std::string &h, int p) : host(h), port(p) {}
 
 
-Listener::Listener(const std::string &label, const struct sockaddr_in &addr)
-    : _fd(-1), _label(label)
+Listener::Listener(const ListenAddress &address, const struct sockaddr_in &addr)
+    : _fd(-1), _address(address), _label(makeLabel(address))
 {
     _fd = socket(AF_INET, SOCK_STREAM, 0);
     if (_fd < 0)
         fail("socket");
 
-    // Allows an immediate restart while the old port is still in TIME_WAIT
     int one = 1;
     if (setsockopt(_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) < 0)
         fail("setsockopt(SO_REUSEADDR)");
 
-    // accept() must never block the single poll() loop.
     if (fcntl(_fd, F_SETFL, O_NONBLOCK) < 0)
         fail("fcntl(O_NONBLOCK)");
 
@@ -79,6 +77,11 @@ const std::string &Listener::label() const
     return _label;
 }
 
+const ListenAddress &Listener::address() const
+{
+    return _address;
+}
+
 void Listener::fail(const std::string &step)
 {
     const std::string msg = step + " " + _label + ": " + std::strerror(errno);
@@ -97,10 +100,10 @@ struct sockaddr_in Listener::resolve(const ListenAddress &addr)
         throw std::runtime_error("invalid port " + toString(addr.port)
                                  + " (expected 1-65535)");
 
-    struct addrinfo hints = addrinfo();         // value-init: all fields zeroed
-    hints.ai_family = AF_INET;                  // IPv4 only
-    hints.ai_socktype = SOCK_STREAM;            // TCP
-    hints.ai_flags = AI_PASSIVE | AI_NUMERICSERV; // NULL host => INADDR_ANY
+    struct addrinfo hints = addrinfo();
+    hints.ai_family = AF_INET; 
+    hints.ai_socktype = SOCK_STREAM;  
+    hints.ai_flags = AI_PASSIVE | AI_NUMERICSERV;
 
     const std::string   service = toString(addr.port);
     const char          *node = addr.host.empty() ? NULL : addr.host.c_str();
@@ -121,7 +124,7 @@ std::vector<Listener *> openListeners(const std::vector<ListenAddress> &addrs)
         throw std::runtime_error("no listen address configured");
 
     std::vector<struct sockaddr_in> endpoints;
-    std::vector<std::string>        labels;
+    std::vector<ListenAddress>      unique;
 
     for (size_t i = 0; i < addrs.size(); ++i)
     {
@@ -138,12 +141,12 @@ std::vector<Listener *> openListeners(const std::vector<ListenAddress> &addrs)
             if (sa.sin_port == endpoints[j].sin_port
                 && isWildcard(sa) != isWildcard(endpoints[j]))
                 throw std::runtime_error("listen " + makeLabel(addrs[i]) + " conflicts with "
-                                         + labels[j] + " (wildcard address on the same port)");
+                                         + makeLabel(unique[j]) + " (wildcard address on the same port)");
         }
         if (!duplicate)
         {
             endpoints.push_back(sa);
-            labels.push_back(makeLabel(addrs[i]));
+            unique.push_back(addrs[i]);
         }
     }
     std::vector<Listener *> listeners;
@@ -151,7 +154,7 @@ std::vector<Listener *> openListeners(const std::vector<ListenAddress> &addrs)
     try
     {
         for (size_t i = 0; i < endpoints.size(); ++i)
-            listeners.push_back(new Listener(labels[i], endpoints[i]));
+            listeners.push_back(new Listener(unique[i], endpoints[i]));
     }
     catch (...)
     {
