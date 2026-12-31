@@ -17,11 +17,12 @@ struct ListenAddress
 class Listener
 {
 public:
-    Listener(const std::string &label, const struct sockaddr_in &addr);
+    Listener(const ListenAddress &address, const struct sockaddr_in &addr);
     ~Listener();
 
     int                 fd() const;
     const std::string   &label() const;
+    const ListenAddress &address() const;
 
     static struct sockaddr_in   resolve(const ListenAddress &addr);
 
@@ -31,8 +32,9 @@ private:
 
     void    fail(const std::string &step);
 
-    int         _fd;
-    std::string _label;
+    int             _fd;
+    ListenAddress   _address;
+    std::string     _label;
 };
 
 std::vector<Listener *> openListeners(const std::vector<ListenAddress> &addrs);

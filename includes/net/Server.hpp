@@ -2,10 +2,10 @@
 #define NET_SERVER_HPP
 
 #include <map>
-#include <string>
 #include <vector>
 #include <poll.h>
 
+#include "Client.hpp"
 #include "Listener.hpp"
 #include "../Config.hpp"
 
@@ -21,22 +21,27 @@ public:
 private:
     struct FdInfo
     {
-        bool        isListener;
-        bool        closing;
-        std::string out;
+        enum Type
+        {
+            LISTEN,
+            CLIENT
+        };
+
+        Type        type;
+        Listener    *listener;
+        Client      *client;
 
         FdInfo();
-        explicit FdInfo(bool listener);
+        explicit FdInfo(Listener *l);
+        explicit FdInfo(Client *c);
     };
 
     Server(const Server &);
     Server &operator=(const Server &);
 
-    void    watch(int fd, bool isListener);
+    void    watch(int fd, const FdInfo &info);
     void    handleEvent(int fd, short revents);
-    void    acceptClient(int listenFd);
-    void    readFrom(int fd, FdInfo &info);
-    void    writeTo(int fd, FdInfo &info);
+    void    acceptClient(const Listener &listener);
     void    updateFds();
 
     std::vector<Listener *>     _listeners;

@@ -1,10 +1,10 @@
 #include "../../includes/net/Server.hpp"
-#include "../../includes/Response.hpp"
 
 #include <cerrno>
 #include <csignal>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <fcntl.h>
 #include <sys/socket.h>
@@ -13,9 +13,18 @@
 namespace
 {
     const int POLL_TIMEOUT_MS = 1000;
-    const size_t BUFFER_SIZE = 16384;
 
     volatile sig_atomic_t g_running = 1;
+
+    std::string ipToString(const struct in_addr &addr)
+    {
+        const unsigned long ip = ntohl(addr.s_addr);
+        std::ostringstream  oss;
+
+        oss << ((ip >> 24) & 255) << '.' << ((ip >> 16) & 255) << '.'
+            << ((ip >> 8) & 255) << '.' << (ip & 255);
+        return oss.str();
+    }
 }
 
 extern "C" void handleSigint(int)
@@ -23,9 +32,11 @@ extern "C" void handleSigint(int)
     g_running = 0;
 }
 
-Server::FdInfo::FdInfo() : isListener(false), closing(false), out() {}
+Server::FdInfo::FdInfo() : type(LISTEN), listener(NULL), client(NULL) {}
 
-Server::FdInfo::FdInfo(bool listener) : isListener(listener), closing(false), out() {}
+Server::FdInfo::FdInfo(Listener *l) : type(LISTEN), listener(l), client(NULL) {}
+
+Server::FdInfo::FdInfo(Client *c) : type(CLIENT), listener(NULL), client(c) {}
 
 Server::Server(const std::vector<ListenAddress> &addrs,
                const std::vector<serverConfig> &configs)
@@ -36,8 +47,7 @@ Server::Server(const std::vector<ListenAddress> &addrs,
 Server::~Server()
 {
     for (std::map<int, FdInfo>::iterator it = _fds.begin(); it != _fds.end(); ++it)
-        if (!it->second.isListener)
-            close(it->first);
+        delete it->second.client;
     closeListeners(_listeners);
 }
 
@@ -48,7 +58,7 @@ void Server::run()
 
     for (size_t i = 0; i < _listeners.size(); ++i)
     {
-        watch(_listeners[i]->fd(), true);
+        watch(_listeners[i]->fd(), FdInfo(_listeners[i]));
         std::cout << "webserv: listening on " << _listeners[i]->label() << std::endl;
     }
 
@@ -73,13 +83,13 @@ void Server::run()
     }
 }
 
-void Server::watch(int fd, bool isListener)
+void Server::watch(int fd, const FdInfo &info)
 {
     struct pollfd pfd = pollfd();
     pfd.fd = fd;
     pfd.events = POLLIN;
 
-    _fds[fd] = FdInfo(isListener);
+    _fds[fd] = info;
     try
     {
         _pfds.push_back(pfd);
@@ -93,101 +103,65 @@ void Server::watch(int fd, bool isListener)
 
 void Server::handleEvent(int fd, short revents)
 {
-    FdInfo &info = _fds[fd];
+    const FdInfo &info = _fds[fd];
 
     try
     {
-        if (info.isListener)
+        if (info.type == FdInfo::LISTEN)
         {
             if (revents & POLLIN)
-                acceptClient(fd);
+                acceptClient(*info.listener);
         }
         else if (revents & (POLLERR | POLLNVAL))
-            info.closing = true;
+            info.client->markClosing();
         else if (revents & POLLOUT)
-            writeTo(fd, info);
+            info.client->onWritable();
         else if (revents & POLLIN)
-            readFrom(fd, info);
+            info.client->onReadable();
         else
-            info.closing = true;
+            info.client->markClosing();
     }
     catch (const std::exception &e)
     {
         std::cerr << "webserv: " << e.what() << std::endl;
-        if (!info.isListener)
-            info.closing = true;
+        if (info.type == FdInfo::CLIENT)
+            info.client->markClosing();
     }
 }
 
-void Server::acceptClient(int listenFd)
+void Server::acceptClient(const Listener &listener)
 {
-    const int client = accept(listenFd, NULL, NULL);
-    if (client < 0)
+    struct sockaddr_in  peer = sockaddr_in();
+    socklen_t           len = sizeof(peer);
+
+    const int fd = accept(listener.fd(), reinterpret_cast<struct sockaddr *>(&peer), &len);
+    if (fd < 0)
         return;
 
-    if (fcntl(client, F_SETFL, O_NONBLOCK) < 0)
-    {
-        close(client);
-        return;
-    }
+    Client *client = NULL;
     try
     {
-        watch(client, false);
+        if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0)
+            throw std::runtime_error("fcntl(O_NONBLOCK) failed on a client");
+
+        ClientConnection conn;
+        conn.fd = fd;
+        conn.server_ip = listener.address().host;
+        conn.server_port = listener.address().port;
+        conn.client_ip = ipToString(peer.sin_addr);
+        conn.client_port = ntohs(peer.sin_port);
+
+        client = new Client(conn, _configs);
+        watch(fd, FdInfo(client));
     }
     catch (...)
     {
-        close(client);
+        if (client != NULL)
+            delete client;
+        else
+            close(fd);
         throw;
     }
-}
-
-void Server::readFrom(int fd, FdInfo &info)
-{
-    char buffer[BUFFER_SIZE];
-    const ssize_t n = recv(fd, buffer, sizeof(buffer), 0);
-
-    if (n <= 0)
-        info.closing = true;
-    else
-    {
-        // TEMP (test): ignore the bytes, answer a fixed request
-        // HttpRequest req; // what the parser WILL produce (step 5)
-        // req.method = "GET";
-        // req.raw_uri = "/index.html";
-        // req.path = "/index.html";
-        // req.version = "HTTP/1.1";
-        // req.headers["Host"] = "localhost";
-        // req.error_code = 0;
-
-        // test for autoindex
-        HttpRequest req;
-        req.method = "GET";
-        req.raw_uri = "/uploads";
-        req.path = "/uploads";
-        req.version = "HTTP/1.1";
-        req.headers["Host"] = "localhost";
-        req.error_code = 0;
-
-        ClientConnection conn; // what the Client WILL fill (step 4)
-        conn.fd = fd;
-        conn.server_ip = "127.0.0.1";
-        conn.server_port = 8080;
-        conn.client_port = 0;
-
-        HttpResponse *resp = getHttpResponse(req, _configs, conn);
-        info.out += resp2String(resp);
-        delete resp;
-    }
-}
-
-void Server::writeTo(int fd, FdInfo &info)
-{
-    const ssize_t n = send(fd, info.out.data(), info.out.size(), 0);
-
-    if (n <= 0)
-        info.closing = true;
-    else
-        info.out.erase(0, n);
 }
 
 void Server::updateFds()
@@ -196,17 +170,20 @@ void Server::updateFds()
 
     while (i < _pfds.size())
     {
-        const int fd = _pfds[i].fd;
-        const FdInfo &info = _fds[fd];
+        const int       fd = _pfds[i].fd;
+        const FdInfo    &info = _fds[fd];
 
-        if (info.closing)
+        if (info.type == FdInfo::CLIENT)
         {
-            close(fd);
-            _fds.erase(fd);
-            _pfds.erase(_pfds.begin() + i);
-            continue;
+            if (info.client->isClosing())
+            {
+                delete info.client;
+                _fds.erase(fd);
+                _pfds.erase(_pfds.begin() + i);
+                continue;
+            }
+            _pfds[i].events = info.client->events();
         }
-        _pfds[i].events = info.out.empty() ? POLLIN : POLLOUT;
         ++i;
     }
 }
